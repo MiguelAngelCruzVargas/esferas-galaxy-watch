@@ -105,13 +105,10 @@ def xml_gemini():
             <Image resource="fondo" />
         </PartImage>'''
     cuerpo += segunderos.gemini()
-    cuerpo += '''
-        <PartImage x="181" y="34" width="88" height="88" name="destello">
-            <Variant mode="AMBIENT" target="alpha" value="0" />
-            <Image resource="destello" />
-        </PartImage>'''
+    cuerpo += vida.logo_gemini()
     cuerpo += hora(45, 120, 360, 140, 124, "#FFFFFF")
-    cuerpo += texto(75, 250, 300, 40, f"<Template>%s %s %s{FECHA}</Template>", 30, "#A8C7FA", "fecha")
+    cuerpo += vida.linea_xml(75, 250, 300, 40, vida.texto_xml(300, 40, f"<Template>%s %s %s{FECHA}</Template>",
+                             "#A8C7FA", 30, "SYNC_TO_DEVICE"), 28, "SYNC_TO_DEVICE")
     cuerpo += texto(52, 292, 114, 38, dato("BATTERY_PERCENT", "%d%%"), 28, "#8AB4F8", "bateria")
     cuerpo += texto(168, 292, 114, 38, dato("HEART_RATE", "♥ %d"), 28, "#F28B9B", "pulso")
     cuerpo += texto(284, 292, 114, 38, dato("STEP_COUNT", "👣 %d"), 28, "#C58AF9", "pasos")
@@ -137,7 +134,8 @@ def xml_chatgpt():
     cuerpo = segunderos.chatgpt()
     cuerpo += vida.logo_chatgpt()
     cuerpo += hora(45, 118, 360, 136, 120, "#FFFFFF")
-    cuerpo += texto(55, 246, 340, 40, f"<Template>Hoy es %s %s %s{FECHA}</Template>", 28, "#B4B4B4", "fecha")
+    cuerpo += vida.linea_xml(55, 246, 340, 40, vida.texto_xml(340, 40, f"<Template>Hoy es %s %s %s{FECHA}</Template>",
+                             "#B4B4B4", 28, "SYNC_TO_DEVICE"), 28, "SYNC_TO_DEVICE")
     cuerpo += texto(52, 288, 114, 38, dato("BATTERY_PERCENT", "%d%%"), 28, "#19C99C", "bateria")
     cuerpo += texto(168, 288, 114, 38, dato("HEART_RATE", "♥ %d"), 28, "#B4B4B4", "pulso")
     cuerpo += texto(284, 288, 114, 38, dato("STEP_COUNT", "👣 %d"), 28, "#B4B4B4", "pasos")
@@ -188,4 +186,6 @@ proyecto("caratula-chatgpt", "mx.local.caratulagpt", "ChatGPT", xml_chatgpt(),
 import tocables  # bateria, pulso y pasos tocables
 
 tocables.aplicar(["caratula-gemini", "caratula-chatgpt"])
+vida.escena_chatgpt(RAIZ / "caratula-chatgpt/res/drawable-nodpi")
+vida.escena_gemini(RAIZ / "caratula-gemini/res/drawable-nodpi", destello(176))
 print("listo")

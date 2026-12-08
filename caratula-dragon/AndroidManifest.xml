@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="mx.local.caratuladragon"
+    android:versionCode="1"
+    android:versionName="1.0">
+
+    <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="34" />
+    <uses-feature android:name="android.hardware.type.watch" />
+
+    <!-- Carátula en Watch Face Format: solo XML, sin código -->
+    <application
+        android:label="Dragon"
+        android:icon="@drawable/preview"
+        android:hasCode="false">
+        <meta-data android:name="com.google.android.wearable.standalone" android:value="true" />
+        <property android:name="com.google.wear.watchface.format.version" android:value="2" />
+    </application>
+</manifest>

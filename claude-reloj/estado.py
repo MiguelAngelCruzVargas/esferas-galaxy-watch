@@ -8,7 +8,7 @@ CARPETA = Path(__file__).parent / "sesiones"
 PUERTO = 8765
 
 
-def guardar(sesion, estado, proyecto):
+def guardar(sesion, estado, proyecto, tarea=None, paso=None):
     CARPETA.mkdir(exist_ok=True)
     archivo = CARPETA / (re.sub(r"[^A-Za-z0-9_-]", "", sesion)[:80] or "sin-id")
     if estado == "fin":
@@ -17,14 +17,38 @@ def guardar(sesion, estado, proyecto):
     # "inicio" solo cambia al cambiar de estado, para contar cuanto lleva
     ahora = time.time()
     inicio = ahora
+    antes = {}
     try:
         antes = json.loads(archivo.read_text(encoding="utf-8"))
         if antes["estado"] == estado:
             inicio = antes.get("inicio", ahora)
     except (OSError, ValueError, KeyError):
         pass
-    archivo.write_text(json.dumps({"estado": estado, "proyecto": proyecto, "t": ahora, "inicio": inicio}),
-                       encoding="utf-8")
+    tarea = antes.get("tarea", "") if tarea is None else tarea
+    paso = antes.get("paso", "") if paso is None else paso
+    archivo.write_text(json.dumps({"estado": estado, "proyecto": proyecto, "t": ahora, "inicio": inicio,
+                                   "tarea": tarea, "paso": paso}), encoding="utf-8")
+
+
+def leer():
+    for archivo in CARPETA.glob("*") if CARPETA.exists() else []:
+        try:
+            yield json.loads(archivo.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+
+
+def aviso(desde):
+    """La primera sesion que termino o empezo a necesitarte despues de 'desde'."""
+    for dato in leer():
+        if dato.get("estado") in ("listo", "esperando") and dato.get("inicio", 0) > desde:
+            return dato
+    return None
+
+
+def hay_trabajo():
+    ahora = time.time()
+    return any(d.get("estado") in ("trabajando", "esperando") and ahora - d.get("t", 0) < 45 * 60 for d in leer())
 
 
 def resumen():
@@ -49,5 +73,6 @@ def resumen():
         if grupo:
             ultima = max(grupo, key=lambda s: s["t"])
             return {"estado": buscado, "proyecto": ultima["proyecto"], "sesiones": len(grupo),
+                    "tarea": ultima.get("tarea", ""), "paso": ultima.get("paso", ""),
                     "hace": int(ahora - ultima.get("inicio", ultima["t"]))}
     return {"estado": "listo", "proyecto": "", "sesiones": 0}

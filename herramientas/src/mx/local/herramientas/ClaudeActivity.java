@@ -4,6 +4,10 @@ import android.app.Activity;
 import android.content.Intent;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.NetworkRequest;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -13,16 +17,22 @@ import android.view.View;
 
 import org.json.JSONObject;
 
+/** En que va Claude Code. Usa el Wi-Fi solo mientras la pantalla esta encendida. */
 public class ClaudeActivity extends Activity {
     private final Handler reloj = new Handler(Looper.getMainLooper());
     private View vista;
-    private int tic;
+    private ConnectivityManager.NetworkCallback red;
+    private volatile Network wifi;
+    private String estado = "", proyecto = "", tarea = "", paso = "";
+    private long desde, abierto;
+    private int tic, consultado;
 
     private final Runnable cada = new Runnable() {
         @Override
         public void run() {
             tic++;
-            if (!VigiaService.activo && tic % 5 == 1) consultarUnaVez();
+            if (wifi != null && (consultado == 0 || tic - consultado >= 4)) consultar();
+            if (wifi == null && SystemClock.elapsedRealtime() - abierto > 9000) estado = "sin wifi";
             vista.invalidate();
             reloj.postDelayed(this, 1000);
         }
@@ -42,7 +52,9 @@ public class ClaudeActivity extends Activity {
 
             @Override
             public boolean onTouchEvent(MotionEvent e) {
-                if (e.getAction() == MotionEvent.ACTION_UP && e.getY() > getHeight() * 0.7f) alternar();
+                if (e.getAction() != MotionEvent.ACTION_UP || e.getY() < getHeight() * 0.7f) return true;
+                if (e.getX() < getWidth() / 2f) alternar();
+                else startActivity(new Intent(ClaudeActivity.this, ChatActivity.class).putExtra("hablar", true));
                 return true;
             }
         };
@@ -53,6 +65,21 @@ public class ClaudeActivity extends Activity {
     protected void onResume() {
         super.onResume();
         tic = 0;
+        consultado = 0;
+        abierto = SystemClock.elapsedRealtime();
+        red = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(Network n) {
+                wifi = n;
+            }
+
+            @Override
+            public void onLost(Network n) {
+                wifi = null;
+            }
+        };
+        getSystemService(ConnectivityManager.class).requestNetwork(new NetworkRequest.Builder()
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), red);
         reloj.post(cada);
     }
 
@@ -60,17 +87,26 @@ public class ClaudeActivity extends Activity {
     protected void onPause() {
         super.onPause();
         reloj.removeCallbacks(cada);
+        getSystemService(ConnectivityManager.class).unregisterNetworkCallback(red);
+        wifi = null;
     }
 
-    private void consultarUnaVez() {
+    private void consultar() {
+        consultado = tic;
+        Network n = wifi;
         new Thread(() -> {
             try {
-                JSONObject r = Red.consultar(null);
-                VigiaService.estado = r.getString("estado");
-                VigiaService.proyecto = r.optString("proyecto");
-                VigiaService.desde = SystemClock.elapsedRealtime() - r.optLong("hace") * 1000;
+                JSONObject r = Red.consultar(n);
+                runOnUiThread(() -> {
+                    estado = r.optString("estado");
+                    proyecto = r.optString("proyecto");
+                    tarea = r.optString("tarea");
+                    paso = r.optString("paso");
+                    desde = SystemClock.elapsedRealtime() - r.optLong("hace") * 1000;
+                    vista.invalidate();
+                });
             } catch (Exception e) {
-                VigiaService.estado = "sin conexion";
+                runOnUiThread(() -> estado = "sin conexion");
             }
         }).start();
     }
@@ -87,49 +123,71 @@ public class ClaudeActivity extends Activity {
     }
 
     /** Aro de 60 puntos: se llena segundo a segundo mientras trabaja y parpadea si te necesita. */
-    private void aro(Canvas c, String e, int color) {
+    private void aro(Canvas c, int color) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStrokeCap(Paint.Cap.ROUND);
-        int llenos = e.equals("trabajando") ? tic % 60 + 1
-                : e.equals("listo") || (e.equals("esperando") && tic % 2 == 0) ? 60 : 0;
+        int llenos = estado.equals("trabajando") ? tic % 60 + 1
+                : estado.equals("listo") || (estado.equals("esperando") && tic % 2 == 0) ? 60 : 0;
         for (int i = 0; i < 60; i++) {
-            p.setStrokeWidth(i < llenos ? 9 : 5);
+            p.setStrokeWidth(i < llenos ? 8 : 4);
             p.setColor(i < llenos ? color : 0xFF34322E);
             c.save();
             c.rotate(i * 6, 225, 225);
-            c.drawLine(225, 12, 225, i % 5 == 0 ? 34 : 27, p);
+            c.drawLine(225, 8, 225, i % 5 == 0 ? 24 : 19, p);
             c.restore();
+        }
+    }
+
+    /** Escribe en hasta dos renglones, cortando entre palabras. */
+    private void renglones(Canvas c, String s, float y, float tam, int color, int largo) {
+        if (s.length() > largo) {
+            int corte = s.lastIndexOf(' ', largo);
+            if (corte < largo / 2) corte = largo;
+            String resto = s.substring(corte).trim();
+            if (resto.length() > largo) resto = resto.substring(0, largo - 1) + "…";
+            Lienzo.texto(c, s.substring(0, corte), y, tam, color);
+            Lienzo.texto(c, resto, y + tam + 4, tam, color);
+        } else {
+            Lienzo.texto(c, s, y, tam, color);
         }
     }
 
     private void dibujar(Canvas c, int ancho) {
         c.drawColor(Lienzo.FONDO);
         c.scale(ancho / 450f, ancho / 450f);
-        String e = VigiaService.estado;
-        boolean trabajando = e.equals("trabajando"), esperando = e.equals("esperando");
-        int color = esperando ? 0xFFF2B84B : e.equals("listo") ? 0xFF9BC48A : Lienzo.CORAL;
-        int paso = trabajando ? tic : 0;
-        aro(c, e, color);
-        Lienzo.mascota(c, 165, 50 - (trabajando && tic % 2 == 0 ? 7 : 0), color, paso, tic % 7 == 0);
+        boolean trabajando = estado.equals("trabajando"), esperando = estado.equals("esperando");
+        boolean conPc = trabajando || esperando || estado.equals("listo");
+        int color = esperando ? 0xFFF2B84B : estado.equals("listo") ? 0xFF9BC48A : Lienzo.CORAL;
+        aro(c, color);
+        c.save();
+        c.translate(225, 40);
+        c.scale(0.8f, 0.8f);
+        Lienzo.mascota(c, -60, trabajando && tic % 2 == 0 ? -5 : 0, color, trabajando ? tic : 0, tic % 7 == 0);
+        c.restore();
 
         String titulo = esperando ? "Te necesita" : trabajando ? "Trabajando"
-                : e.equals("listo") ? "Listo" : e.isEmpty() ? "Conectando"
-                : e.equals("sin wifi") ? "Sin Wi-Fi" : "No veo tu PC";
-        Lienzo.texto(c, titulo, 205, 54, Lienzo.CREMA);
-        String detalle = e.isEmpty() ? "buscando tu PC..." : e.equals("sin wifi") ? "activa el Wi-Fi"
-                : e.equals("sin conexion") ? "mismo Wi-Fi y PC encendida" : VigiaService.proyecto;
-        if (detalle.length() > 20) detalle = detalle.substring(0, 18) + "..";
-        if (trabajando || esperando || e.equals("listo")) {
-            long s = (SystemClock.elapsedRealtime() - VigiaService.desde) / 1000;
+                : estado.equals("listo") ? "Listo" : estado.isEmpty() ? "Conectando"
+                : estado.equals("sin wifi") ? "Sin Wi-Fi" : "No veo tu PC";
+        Lienzo.texto(c, titulo, 152, 46, Lienzo.CREMA);
+        if (conPc) {
+            long s = (SystemClock.elapsedRealtime() - desde) / 1000;
             String lleva = s < 60 ? s + " s" : s < 3600 ? s / 60 + " min" : s / 3600 + " h";
-            detalle = detalle.isEmpty() ? lleva : detalle + " - " + lleva;
+            Lienzo.texto(c, proyecto.isEmpty() ? lleva : proyecto + " · " + lleva, 184, 23, Lienzo.GRIS);
+            renglones(c, tarea, 222, 24, Lienzo.CREMA, 28);
+            renglones(c, paso, 284, 23, color, 28);
+        } else {
+            Lienzo.texto(c, estado.equals("sin wifi") ? "activa el Wi-Fi" : "mismo Wi-Fi y PC encendida",
+                    222, 24, Lienzo.GRIS);
         }
-        Lienzo.texto(c, detalle, 250, 28, Lienzo.GRIS);
-        Lienzo.texto(c, VigiaService.activo ? "te aviso vibrando" : "avisos de Claude en tu PC",
-                292, 24, VigiaService.activo ? color : Lienzo.GRIS);
 
         boolean on = VigiaService.activo;
-        Lienzo.pildora(c, 115, 325, 220, 78, on ? Lienzo.CORAL : 0xFF1F1E1C, Lienzo.CORAL);
-        Lienzo.texto(c, on ? "Detener" : "Vigilar", 376, 36, on ? Lienzo.FONDO : Lienzo.CREMA);
+        Lienzo.pildora(c, 62, 336, 158, 66, on ? Lienzo.CORAL : 0xFF1F1E1C, Lienzo.CORAL);
+        Lienzo.pildora(c, 230, 336, 158, 66, 0xFF1F1E1C, Lienzo.CORAL);
+        c.save();
+        c.translate(-84, 0);
+        Lienzo.texto(c, on ? "Cancelar" : "Avísame", 379, 29, on ? Lienzo.FONDO : Lienzo.CREMA);
+        c.translate(168, 0);
+        Lienzo.texto(c, "Hablar", 379, 29, Lienzo.CREMA);
+        c.restore();
     }
 }

@@ -14,12 +14,21 @@ import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.media.MediaRecorder;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-/** Platica con Claude: dictas o escribes, la PC pregunta con tu suscripcion y aqui sale la respuesta.
- *  Solo usa Wi-Fi y pantalla mientras espera la respuesta. */
+import org.json.JSONObject;
+
+import java.io.File;
+import java.nio.file.Files;
+
+/** Platica con Claude por voz: el reloj graba, tu PC lo pasa a texto y pregunta con tu suscripcion.
+ *  El microfono solo se abre al tocar "Hablar" y el Wi-Fi solo mientras llega la respuesta. */
 public class ChatActivity extends Activity {
     private ScrollView rollo;
     private TextView pregunta, respuesta, boton;
@@ -28,6 +37,36 @@ public class ChatActivity extends Activity {
     private ConnectivityManager.NetworkCallback aviso;
     private boolean esperando;
     private int paso;
+    private final Handler tiempo = new Handler(Looper.getMainLooper());
+    private MediaRecorder grabadora;
+    private long inicio, ultimaVoz;
+    private boolean hablo;
+    private TextView escribir;
+
+    private interface Pedido {
+        JSONObject hacer(Network red) throws Exception;
+    }
+
+    /** Escucha el volumen: manda solo cuando dejas de hablar (o a los 20 segundos). */
+    private final Runnable oido = new Runnable() {
+        @Override
+        public void run() {
+            if (grabadora == null) return;
+            long ahora = SystemClock.elapsedRealtime();
+            if (grabadora.getMaxAmplitude() > 1800) {
+                hablo = true;
+                ultimaVoz = ahora;
+            }
+            if (!hablo && ahora - inicio > 7000) {
+                soltarMicrofono();
+                reposo("No te escuché");
+            } else if ((hablo && ahora - ultimaVoz > 1600) || ahora - inicio > 20000) {
+                mandarVoz();
+            } else {
+                tiempo.postDelayed(this, 150);
+            }
+        }
+    };
 
     @Override
     protected void onCreate(Bundle b) {
@@ -55,15 +94,22 @@ public class ChatActivity extends Activity {
         columna.addView(bicho, new LinearLayout.LayoutParams(lado / 4, lado * 85 / 480));
         pregunta = texto(columna, 13, Lienzo.GRIS, lado / 30);
         respuesta = texto(columna, 16, Lienzo.CREMA, lado / 30);
-        respuesta.setText("Preguntame algo");
+        respuesta.setText("Pregúntame algo");
         boton = texto(columna, 16, Lienzo.FONDO, lado / 20);
-        boton.setText("Preguntar");
+        boton.setText("Hablar");
         android.graphics.drawable.GradientDrawable fondo = new android.graphics.drawable.GradientDrawable();
         fondo.setColor(Lienzo.CORAL);
         fondo.setCornerRadius(lado);
         boton.setBackground(fondo);
         boton.setPadding(lado / 12, lado / 28, lado / 12, lado / 28);
-        boton.setOnClickListener(v -> escuchar());
+        boton.setOnClickListener(v -> {
+            if (grabadora != null) mandarVoz();
+            else hablar();
+        });
+        escribir = texto(columna, 13, Lienzo.GRIS, lado / 24);
+        escribir.setText("o escribe");
+        escribir.setPadding(lado / 10, lado / 40, lado / 10, lado / 40);
+        escribir.setOnClickListener(v -> escuchar());
 
         rollo = new ScrollView(this);
         rollo.setBackgroundColor(Lienzo.FONDO);
@@ -80,6 +126,88 @@ public class ChatActivity extends Activity {
         });
         setContentView(rollo);
         rollo.requestFocus();
+        if (b == null && getIntent().getBooleanExtra("hablar", false)) hablar();
+    }
+
+    private void hablar() {
+        if (esperando || grabadora != null) return;
+        if (checkSelfPermission("android.permission.RECORD_AUDIO") != 0) {
+            requestPermissions(new String[]{"android.permission.RECORD_AUDIO"}, 2);
+            return;
+        }
+        File archivo = new File(getCacheDir(), "voz.m4a");
+        try {
+            grabadora = new MediaRecorder(this);
+            grabadora.setAudioSource(MediaRecorder.AudioSource.MIC);
+            grabadora.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+            grabadora.setAudioEncoder(MediaRecorder.AudioEncoder.AAC);
+            grabadora.setAudioSamplingRate(16000);
+            grabadora.setAudioChannels(1);
+            grabadora.setAudioEncodingBitRate(32000);
+            grabadora.setOutputFile(archivo);
+            grabadora.prepare();
+            grabadora.start();
+        } catch (Exception e) {
+            soltarMicrofono();
+            reposo("No pude usar el micrófono");
+            return;
+        }
+        inicio = SystemClock.elapsedRealtime();
+        hablo = false;
+        pregunta.setText("");
+        respuesta.setText("Te escucho…");
+        boton.setText("Enviar");
+        escribir.setVisibility(View.GONE);
+        rollo.scrollTo(0, 0);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Lienzo.vibrar(this, 0, 40);
+        tiempo.postDelayed(oido, 150);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int codigo, String[] permisos, int[] resultados) {
+        if (codigo == 2 && resultados.length > 0 && resultados[0] == 0) hablar();
+    }
+
+    private void soltarMicrofono() {
+        tiempo.removeCallbacks(oido);
+        if (grabadora == null) return;
+        try {
+            grabadora.stop();
+        } catch (RuntimeException e) {
+            // grabacion demasiado corta
+        }
+        grabadora.release();
+        grabadora = null;
+    }
+
+    private void mandarVoz() {
+        soltarMicrofono();
+        File archivo = new File(getCacheDir(), "voz.m4a");
+        try {
+            byte[] audio = Files.readAllBytes(archivo.toPath());
+            archivo.delete();
+            enviar("", red -> Red.voz(red, audio));
+        } catch (Exception e) {
+            reposo("No se grabó nada");
+        }
+    }
+
+    private void reposo(String mensaje) {
+        respuesta.setText(mensaje);
+        boton.setText("Hablar");
+        boton.setVisibility(View.VISIBLE);
+        escribir.setVisibility(View.VISIBLE);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        if (grabadora != null) {  // si sales mientras graba, no se manda nada
+            soltarMicrofono();
+            reposo("Pregúntame algo");
+        }
     }
 
     private TextView texto(LinearLayout padre, int tam, int color, int arriba) {
@@ -111,14 +239,18 @@ public class ChatActivity extends Activity {
         if (codigo != 1 || datos == null) return;
         Bundle b = RemoteInput.getResultsFromIntent(datos);
         CharSequence t = b == null ? null : b.getCharSequence("texto");
-        if (t != null && t.length() > 0) enviar(t.toString());
+        if (t != null && t.length() > 0) {
+            String escrito = t.toString();
+            enviar(escrito, red -> Red.preguntar(red, escrito));
+        }
     }
 
-    private void enviar(String t) {
+    private void enviar(String t, Pedido pedido) {
         esperando = true;
         pregunta.setText(t);
         respuesta.setText("Pensando...");
         boton.setVisibility(View.GONE);
+        escribir.setVisibility(View.GONE);
         bicho.invalidate();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         // Pedir Wi-Fi solo para esta pregunta
@@ -130,14 +262,19 @@ public class ChatActivity extends Activity {
                 if (enviada) return;
                 enviada = true;
                 new Thread(() -> {
-                    String r;
+                    String r, dicho = t;
                     try {
-                        r = Red.preguntar(red, t);
+                        JSONObject o = pedido.hacer(red);
+                        r = o.getString("respuesta");
+                        dicho = o.optString("texto", t);
                     } catch (Exception e) {
-                        r = "No veo tu PC. Revisa que este encendida y en el mismo Wi-Fi.";
+                        r = "No veo tu PC. Revisa que esté encendida y en el mismo Wi-Fi.";
                     }
-                    String fin = r;
-                    runOnUiThread(() -> terminar(fin));
+                    String fin = r, oido_ = dicho;
+                    runOnUiThread(() -> {
+                        pregunta.setText(oido_);
+                        terminar(fin);
+                    });
                 }).start();
             }
 
@@ -154,12 +291,9 @@ public class ChatActivity extends Activity {
         if (!esperando) return;
         esperando = false;
         soltarRed();
-        respuesta.setText(r);
-        boton.setText("Otra pregunta");
-        boton.setVisibility(View.VISIBLE);
+        reposo(r);
         bicho.invalidate();
         rollo.scrollTo(0, 0);
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (!isDestroyed()) Lienzo.vibrar(this, 0, 80);
     }
 
@@ -172,6 +306,7 @@ public class ChatActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        soltarMicrofono();
         esperando = false;
         soltarRed();
     }

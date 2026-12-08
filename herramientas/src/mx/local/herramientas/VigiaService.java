@@ -11,6 +11,7 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkRequest;
+import android.os.BatteryManager;
 import android.os.IBinder;
 import android.os.PowerManager;
 import android.os.SystemClock;
@@ -18,18 +19,17 @@ import android.util.Log;
 
 import org.json.JSONObject;
 
-/** Mientras esta activo pregunta cada 5 s y vibra cuando Claude termina o pide permiso. */
+/** "Avisame": deja una sola peticion abierta y el reloj duerme hasta que la PC contesta.
+ *  Se apaga solo al avisarte que termino, sin nada que esperar, sin red o con poca pila. */
 public class VigiaService extends Service {
     static volatile boolean activo;
-    static volatile String estado = "";
-    static volatile String proyecto = "";
-    static volatile long desde;  // cuando empezo el estado actual
 
-    private static final long LIMITE = 2 * 60 * 60 * 1000L;  // se apaga solo para cuidar la pila
+    private static final long LIMITE = 2 * 60 * 60 * 1000L;
+    private static final int PILA_MINIMA = 15;
 
     private volatile Network wifi;
     private ConnectivityManager conexiones;
-    private ConnectivityManager.NetworkCallback aviso;
+    private ConnectivityManager.NetworkCallback red;
     private PowerManager.WakeLock despierto;
     private Thread hilo;
 
@@ -37,79 +37,100 @@ public class VigiaService extends Service {
     public int onStartCommand(Intent intent, int flags, int id) {
         if (hilo != null) return START_NOT_STICKY;
         NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.createNotificationChannel(new NotificationChannel("vigia", "Vigilando Claude",
+        nm.createNotificationChannel(new NotificationChannel("vigia", "Esperando a Claude",
                 NotificationManager.IMPORTANCE_LOW));
-        PendingIntent abrir = PendingIntent.getActivity(this, 0,
-                new Intent(this, ClaudeActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        Notification n = new Notification.Builder(this, "vigia")
-                .setSmallIcon(R.drawable.claude)
-                .setContentTitle("Vigilando Claude")
-                .setContentIntent(abrir)
-                .setOngoing(true)
-                .build();
-        startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        NotificationChannel avisos = new NotificationChannel("avisos", "Claude te avisa",
+                NotificationManager.IMPORTANCE_HIGH);
+        avisos.enableVibration(false);  // la vibracion la pone la app, distinta para cada caso
+        nm.createNotificationChannel(avisos);
+        startForeground(1, nota("vigia", "Te aviso cuando termine").setOngoing(true).build(),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
 
         activo = true;
-        estado = "";
+        // Solo se toma por ratitos, no todo el tiempo
         despierto = getSystemService(PowerManager.class)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "claude:vigia");
-        despierto.acquire(LIMITE);
+        despierto.setReferenceCounted(false);
+        despierto.acquire(10000);
 
-        // El reloj apaga el Wi-Fi si nadie lo pide: se pide mientras se vigila
         conexiones = getSystemService(ConnectivityManager.class);
-        aviso = new ConnectivityManager.NetworkCallback() {
+        red = new ConnectivityManager.NetworkCallback() {
             @Override
-            public void onAvailable(Network red) {
-                wifi = red;
+            public void onAvailable(Network n) {
+                wifi = n;
             }
 
             @Override
-            public void onLost(Network red) {
+            public void onLost(Network n) {
                 wifi = null;
             }
         };
         conexiones.requestNetwork(new NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), aviso);
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), red);
 
         hilo = new Thread(this::vigilar);
         hilo.start();
         return START_NOT_STICKY;
     }
 
+    private Notification.Builder nota(String canal, String titulo) {
+        PendingIntent abrir = PendingIntent.getActivity(this, 0,
+                new Intent(this, ClaudeActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        return new Notification.Builder(this, canal)
+                .setSmallIcon(R.drawable.claude)
+                .setContentTitle(titulo)
+                .setContentIntent(abrir);
+    }
+
+    private void avisar(String titulo, String proyecto, long... patron) {
+        getSystemService(NotificationManager.class).notify(2,
+                nota("avisos", titulo).setContentText(proyecto).setAutoCancel(true).build());
+        Lienzo.vibrar(this, patron);
+    }
+
     private void vigilar() {
         long fin = SystemClock.elapsedRealtime() + LIMITE;
-        String anterior = "";
-        int sinRed = 0;
-        long util = SystemClock.elapsedRealtime();  // ultima vez que valio la pena seguir
+        double desde = 0;
+        int fallos = 0, quietos = 0;
         while (activo && SystemClock.elapsedRealtime() < fin) {
-            if (wifi == null && ++sinRed >= 3) estado = "sin wifi";
+            if (getSystemService(BatteryManager.class)
+                    .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) < PILA_MINIMA) break;
             try {
-                if (wifi != null) {
-                    sinRed = 0;
-                    JSONObject r = Red.consultar(wifi);
-                    String ahora = r.getString("estado");
-                    proyecto = r.optString("proyecto");
-                    estado = ahora;
-                    desde = SystemClock.elapsedRealtime() - r.optLong("hace") * 1000;
-                    if (!ahora.equals(anterior)) Log.i("vigia", anterior + " -> " + ahora);
-                    if (!anterior.isEmpty() && !ahora.equals(anterior)) {
-                        if (ahora.equals("listo")) Lienzo.vibrar(this, 0, 400, 150, 400);
-                        if (ahora.equals("esperando")) Lienzo.vibrar(this, 0, 150, 100, 150, 100, 150, 100, 500);
-                    }
-                    if (!ahora.equals(anterior) || !ahora.equals("listo")) util = SystemClock.elapsedRealtime();
-                    anterior = ahora;
+                if (wifi == null) {
+                    if (++fallos > 20) break;
+                    despierto.acquire(4000);
+                    Thread.sleep(3000);
+                    continue;
                 }
-            } catch (Exception e) {
-                Log.w("vigia", "fallo: " + e);
-                estado = "sin conexion";
-            }
-            // Para cuidar la pila: se apaga con 5 min sin conexion o 15 min sin nada que hacer
-            long margen = estado.startsWith("sin") ? 5 : 15;
-            if (SystemClock.elapsedRealtime() - util > margen * 60000) break;
-            try {
-                Thread.sleep(7000);
+                despierto.acquire(6000);  // lo justo para dejar la peticion puesta
+                JSONObject r = Red.esperar(wifi, desde);
+                despierto.acquire(8000);
+                fallos = 0;
+                desde = r.getDouble("desde");
+                String evento = r.optString("evento");
+                Log.i("vigia", "respuesta: " + (evento.isEmpty() ? "nada nuevo" : evento));
+                if (evento.equals("esperando")) {
+                    avisar("Claude te necesita", r.optString("proyecto"), 0, 150, 100, 150, 100, 150, 100, 500);
+                    quietos = 0;
+                } else if (evento.equals("listo")) {
+                    avisar("Claude termino", r.optString("proyecto"), 0, 400, 150, 400);
+                    break;  // ya cumplio: se apaga para no gastar
+                } else if (r.optBoolean("activo")) {
+                    quietos = 0;
+                } else if (++quietos >= 3) {
+                    break;  // unos 12 minutos sin nada que esperar
+                }
             } catch (InterruptedException e) {
                 return;
+            } catch (Exception e) {
+                Log.w("vigia", "fallo: " + e);
+                if (++fallos > 5) break;
+                despierto.acquire(12000);
+                try {
+                    Thread.sleep(10000);
+                } catch (InterruptedException i) {
+                    return;
+                }
             }
         }
         stopSelf();
@@ -119,7 +140,7 @@ public class VigiaService extends Service {
     public void onDestroy() {
         activo = false;
         if (hilo != null) hilo.interrupt();
-        if (aviso != null) conexiones.unregisterNetworkCallback(aviso);
+        if (red != null) conexiones.unregisterNetworkCallback(red);
         if (despierto != null && despierto.isHeld()) despierto.release();
     }
 

@@ -38,7 +38,7 @@ def entorno():
     return limpio
 
 
-def preguntar(texto):
+def preguntar(texto, contexto=""):
     texto = texto.strip()[:500]
     if not texto:
         return "No escuche la pregunta."
@@ -53,7 +53,7 @@ def preguntar(texto):
         _historia[:] = [h for h in _historia if ahora - h[0] < 600][-3:]
         previo = "".join(f"Antes pregunte: {p}\nRespondiste: {r}\n" for _, p, r in _historia)
         CARPETA.mkdir(exist_ok=True)
-        hecho = subprocess.run(orden(), input=(previo + texto).encode("utf-8"), capture_output=True,
+        hecho = subprocess.run(orden(), input=(contexto + previo + texto).encode("utf-8"), capture_output=True,
                                timeout=80, cwd=CARPETA, env=entorno(),
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         respuesta = hecho.stdout.decode("utf-8", "replace").strip()

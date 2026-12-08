@@ -30,6 +30,8 @@ public class MenuService extends AccessibilityService {
 
     private static final String SYSUI = "com.samsung.android.wearable.sysui";
     private static final String CARATULA = SYSUI + ":id/item_watchface";
+    // al mantener presionado sale el selector de caratulas; ahi la franja taparia "Personalizar"
+    private static final String SELECTOR = SYSUI + ":id/w2_watch_face_picker_root";
     // Franja que atrapa la deslizada antes que Samsung: Watch4 (SM-R860) y Watch7 (SM-L300)
     private static final boolean CON_FRANJA = android.os.Build.MODEL.startsWith("SM-R860")
             || android.os.Build.MODEL.startsWith("SM-L300");
@@ -37,6 +39,7 @@ public class MenuService extends AccessibilityService {
     private static MenuService activo;
     private View franja;
     private final Runnable mirarCaratula = this::mirarCaratula;
+    private final Runnable otraMirada = this::mirarCaratula;
     // Al prender la pantalla Samsung no avisa de nada: hay que volver a mirar
     private final BroadcastReceiver encendido = new BroadcastReceiver() {
         @Override
@@ -94,7 +97,9 @@ public class MenuService extends AccessibilityService {
         if (CON_FRANJA) {
             // se mira cuando la pantalla deja de moverse
             reloj.removeCallbacks(mirarCaratula);
+            reloj.removeCallbacks(otraMirada);
             reloj.postDelayed(mirarCaratula, 150);
+            reloj.postDelayed(otraMirada, 900);  // por si la animacion termina sin avisar
         }
         // Recien cambiado, los avisos son del menu cerrandose
         if (pendiente || SystemClock.uptimeMillis() - cambiado < 700) return;
@@ -180,7 +185,8 @@ public class MenuService extends AccessibilityService {
     private void mirarCaratula() {
         boolean enCaratula = false;
         AccessibilityNodeInfo raiz = getRootInActiveWindow();
-        if (raiz != null && SYSUI.contentEquals(raiz.getPackageName()) && visible(MENU) == null) {
+        if (raiz != null && SYSUI.contentEquals(raiz.getPackageName()) && visible(MENU) == null
+                && visible(SELECTOR) == null) {
             for (AccessibilityNodeInfo nodo : raiz.findAccessibilityNodeInfosByViewId(CARATULA)) {
                 Rect r = new Rect();
                 nodo.getBoundsInScreen(r);

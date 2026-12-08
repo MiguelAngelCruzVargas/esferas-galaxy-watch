@@ -16,21 +16,15 @@
                 <PartImage x="208" y="-3" width="34" height="34"><Image resource="destello" /></PartImage>
             </Group>
         </Group>
-        <PartImage x="181" y="34" width="88" height="88" name="destello">
+        <Group x="75" y="24" width="300" height="108" name="logoVivo">
             <Variant mode="AMBIENT" target="alpha" value="0" />
-            <Image resource="destello" />
-        </PartImage>
+            <Condition><Expressions><Expression name="c0"><![CDATA[([BATTERY_PERCENT] < 20 && ![BATTERY_CHARGING_STATUS])]]></Expression><Expression name="c1"><![CDATA[([UNREAD_NOTIFICATION_COUNT] > 0) && (floor([SECOND] / 10) % 2) == 0]]></Expression><Expression name="c2"><![CDATA[(([MINUTE] * 3 + floor([SECOND] / 20)) % 3) == 0]]></Expression><Expression name="c3"><![CDATA[(([MINUTE] * 3 + floor([SECOND] / 20)) % 3) == 1]]></Expression></Expressions><Compare expression="c0"><PartImage x="0" y="0" width="300" height="108"><Image resource="triste" /></PartImage></Compare><Compare expression="c1"><PartAnimatedImage x="0" y="0" width="300" height="108" name="p_avisos"><AnimationController play="ON_VISIBLE" repeat="TRUE" beforePlaying="FIRST_FRAME" afterPlaying="FIRST_FRAME" /><AnimatedImage resource="avisos" format="WEBP" /></PartAnimatedImage></Compare><Compare expression="c2"><PartAnimatedImage x="0" y="0" width="300" height="108" name="p_respira"><AnimationController play="ON_VISIBLE" repeat="TRUE" beforePlaying="FIRST_FRAME" afterPlaying="FIRST_FRAME" /><AnimatedImage resource="respira" format="WEBP" /></PartAnimatedImage></Compare><Compare expression="c3"><PartAnimatedImage x="0" y="0" width="300" height="108" name="p_trio"><AnimationController play="ON_VISIBLE" repeat="TRUE" beforePlaying="FIRST_FRAME" afterPlaying="FIRST_FRAME" /><AnimatedImage resource="trio" format="WEBP" /></PartAnimatedImage></Compare><Default><PartAnimatedImage x="0" y="0" width="300" height="108" name="p_aurora"><AnimationController play="ON_VISIBLE" repeat="TRUE" beforePlaying="FIRST_FRAME" afterPlaying="FIRST_FRAME" /><AnimatedImage resource="aurora" format="WEBP" /></PartAnimatedImage></Default></Condition>
+        </Group>
         <DigitalClock x="45" y="120" width="360" height="140">
             <TimeText format="hh:mm" hourFormat="SYNC_TO_DEVICE" align="CENTER" x="0" y="0" width="360" height="140">
                 <Font family="SYNC_TO_DEVICE" size="124" weight="BOLD" color="#FFFFFF" />
             </TimeText>
-        </DigitalClock>
-        <PartText x="75" y="250" width="300" height="40" name="fecha">
-            <Variant mode="AMBIENT" target="alpha" value="0" />
-            <Text align="CENTER">
-                <Font family="SYNC_TO_DEVICE" size="30" weight="NORMAL" color="#A8C7FA"><Template>%s %s %s<Parameter expression="[DAY_OF_WEEK_S]" /><Parameter expression="[DAY]" /><Parameter expression="[MONTH_S]" /></Template></Font>
-            </Text>
-        </PartText>
+        </DigitalClock><Group x="75" y="250" width="300" height="40" name="linea"><Condition><Expressions><Expression name="c0"><![CDATA[([BATTERY_PERCENT] < 20 && ![BATTERY_CHARGING_STATUS])]]></Expression><Expression name="c1"><![CDATA[([UNREAD_NOTIFICATION_COUNT] > 0)]]></Expression></Expressions><Compare expression="c0"><PartText x="0" y="0" width="300" height="40"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="28" color="#FF5252">poca pila… cárgame</Font></Text></PartText></Compare><Compare expression="c1"><Group x="0" y="0" width="300" height="40" name="conAvisos"><PartText x="0" y="0" width="300" height="40"><Transform target="alpha" value="([SECOND] % 6) &lt; 3 ? 255 : 0" /><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="28" color="#FFC857"><Template>%d avisos nuevos<Parameter expression="[UNREAD_NOTIFICATION_COUNT]" /></Template></Font></Text></PartText><Group x="0" y="0" width="300" height="40" name="sinTurno"><Transform target="alpha" value="([SECOND] % 6) &lt; 3 ? 0 : 255" /><PartText x="0" y="0" width="300" height="40"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="30" color="#A8C7FA"><Template>%s %s %s<Parameter expression="[DAY_OF_WEEK_S]" /><Parameter expression="[DAY]" /><Parameter expression="[MONTH_S]" /></Template></Font></Text></PartText></Group></Group></Compare><Default><PartText x="0" y="0" width="300" height="40"><Text align="CENTER"><Font family="SYNC_TO_DEVICE" size="30" color="#A8C7FA"><Template>%s %s %s<Parameter expression="[DAY_OF_WEEK_S]" /><Parameter expression="[DAY]" /><Parameter expression="[MONTH_S]" /></Template></Font></Text></PartText></Default></Condition></Group>
         <Group x="52" y="280" width="114" height="50" name="toca_bateria">
             <Launch target="BATTERY_STATUS" />
             <Variant mode="AMBIENT" target="alpha" value="0" />
