@@ -1,0 +1,14 @@
+# Secretos: clave del servidor, firma y todo lo que la lleva dentro
+claude-reloj/clave.txt
+herramientas/src/mx/local/herramientas/Config.java
+herramientas/herramientas.apk
+*.keystore
+
+# Generados al compilar o al usar
+**/build/
+__pycache__/
+*.idsig
+*.bak
+claude-reloj/sesiones/
+claude-reloj/chat-vacio/
+claude-reloj/apagado

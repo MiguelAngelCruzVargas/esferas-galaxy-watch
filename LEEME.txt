@@ -1,0 +1,26 @@
+MIS RELOJES (Galaxy Watch4 y Watch7)
+
+SI UN RELOJ SE RESTABLECE (por ejemplo al cambiarlo de celular)
+  Doble clic en REPONER.bat y sigue lo que pide.
+  En el Watch4 no aceptes actualizar durante la configuracion.
+
+EN EL RELOJ
+  Deslizar hacia arriba ........ menu Esfera (hora, pila y mas usadas al centro)
+  Preguntar a Claude ........... dictas o escribes (desliza arriba en el teclado
+                                 para el microfono)
+  Claude > Vigilar ............. vibra cuando Claude Code termina o pide permiso.
+                                 "Detener" lo apaga; solo se apaga tras 15 min
+                                 sin actividad o 5 min sin conexion.
+  Enfoque, Contador ............ no usan la PC
+
+EN LA PC
+  AVISOS-APAGAR.bat ............ apaga avisos y chat
+  AVISOS-ENCENDER.bat .......... los vuelve a encender
+  El chat usa la suscripcion del perfil .claude-work (se cambia en
+  claude-reloj\chat.py) y no tiene herramientas: no toca la PC.
+
+No borres ni muevas esta carpeta. Aqui estan los instaladores (.apk), la firma
+(esfera\firma.keystore) y los programas que Claude Code usa desde esta ruta.
+
+Si el reloj dice "No veo tu PC": PC encendida y en el mismo Wi-Fi.
+Si vuelve a salir el menu de Samsung: corre REPONER.bat.
