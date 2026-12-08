@@ -19,18 +19,22 @@
         <!-- Arcos: bateria a la izquierda, pasos a la derecha -->
         <PartDraw x="0" y="0" width="450" height="450" name="arcos">
             <Variant mode="AMBIENT" target="alpha" value="0" />
-            <Arc centerX="225" centerY="225" width="400" height="400" startAngle="225" endAngle="315">
+            <Arc centerX="225" centerY="225" width="400" height="400" startAngle="235" endAngle="305">
                 <Stroke color="#10343F" thickness="14" cap="ROUND" />
             </Arc>
-            <Arc centerX="225" centerY="225" width="400" height="400" startAngle="225" endAngle="226">
-                <Transform target="endAngle" value="225 + clamp([BATTERY_PERCENT] * 0.9, 1, 90)" />
+            <Arc centerX="225" centerY="225" width="400" height="400" startAngle="235" endAngle="236">
+                <Transform target="endAngle" value="235 + clamp([BATTERY_PERCENT] * 0.7, 1, 70)" />
                 <Stroke color="#4CC9F0" thickness="14" cap="ROUND" />
             </Arc>
-            <Arc centerX="225" centerY="225" width="400" height="400" startAngle="45" endAngle="135">
+            <Arc centerX="225" centerY="225" width="400" height="400" startAngle="55" endAngle="125">
                 <Stroke color="#3D2A0A" thickness="14" cap="ROUND" />
             </Arc>
-            <Arc centerX="225" centerY="225" width="400" height="400" startAngle="45" endAngle="46">
-                <Transform target="endAngle" value="45 + clamp([STEP_COUNT] * 90 / 6000, 1, 90)" />
+        </PartDraw>
+        <PartDraw x="0" y="0" width="450" height="450" name="pasosArco">
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+            <Transform target="alpha" value="[STEP_COUNT] &gt; 0 ? 255 : 0" />
+            <Arc centerX="225" centerY="225" width="400" height="400" startAngle="55" endAngle="56">
+                <Transform target="endAngle" value="55 + clamp([STEP_COUNT] * 70 / 6000, 1, 70)" />
                 <Stroke color="#FCA311" thickness="14" cap="ROUND" />
             </Arc>
         </PartDraw>
@@ -72,7 +76,7 @@
             <Variant mode="AMBIENT" target="alpha" value="0" />
             <Text align="CENTER">
                 <Font family="SYNC_TO_DEVICE" size="30" color="#FCA311">
-                    <Template>👣%d<Parameter expression="[STEP_COUNT]" /></Template>
+                    <Template>👣 %d<Parameter expression="[STEP_COUNT]" /></Template>
                 </Font>
             </Text>
         </PartText>

@@ -50,7 +50,7 @@
         <PartText x="284" y="288" width="114" height="38" name="pasos">
             <Variant mode="AMBIENT" target="alpha" value="0" />
             <Text align="CENTER">
-                <Font family="SYNC_TO_DEVICE" size="28" weight="NORMAL" color="#B4B4B4"><Template>👣%d<Parameter expression="[STEP_COUNT]" /></Template></Font>
+                <Font family="SYNC_TO_DEVICE" size="28" weight="NORMAL" color="#B4B4B4"><Template>👣 %d<Parameter expression="[STEP_COUNT]" /></Template></Font>
             </Text>
         </PartText>
         <Group x="95" y="332" width="260" height="86" name="botonApps">

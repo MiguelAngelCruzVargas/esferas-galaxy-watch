@@ -114,7 +114,7 @@ def xml_gemini():
     cuerpo += texto(75, 250, 300, 40, f"<Template>%s %s %s{FECHA}</Template>", 30, "#A8C7FA", "fecha")
     cuerpo += texto(52, 292, 114, 38, dato("BATTERY_PERCENT", "%d%%"), 28, "#8AB4F8", "bateria")
     cuerpo += texto(168, 292, 114, 38, dato("HEART_RATE", "♥ %d"), 28, "#F28B9B", "pulso")
-    cuerpo += texto(284, 292, 114, 38, dato("STEP_COUNT", "👣%d"), 28, "#C58AF9", "pasos")
+    cuerpo += texto(284, 292, 114, 38, dato("STEP_COUNT", "👣 %d"), 28, "#C58AF9", "pasos")
     cuerpo += f'''
         <Group x="120" y="334" width="210" height="84" name="botonApps">
             <Launch target="{APPS}" />
@@ -140,7 +140,7 @@ def xml_chatgpt():
     cuerpo += texto(55, 246, 340, 40, f"<Template>Hoy es %s %s %s{FECHA}</Template>", 28, "#B4B4B4", "fecha")
     cuerpo += texto(52, 288, 114, 38, dato("BATTERY_PERCENT", "%d%%"), 28, "#19C99C", "bateria")
     cuerpo += texto(168, 288, 114, 38, dato("HEART_RATE", "♥ %d"), 28, "#B4B4B4", "pulso")
-    cuerpo += texto(284, 288, 114, 38, dato("STEP_COUNT", "👣%d"), 28, "#B4B4B4", "pasos")
+    cuerpo += texto(284, 288, 114, 38, dato("STEP_COUNT", "👣 %d"), 28, "#B4B4B4", "pasos")
     # Caja de escribir con boton de enviar: abre las apps
     cuerpo += f'''
         <Group x="95" y="332" width="260" height="86" name="botonApps">

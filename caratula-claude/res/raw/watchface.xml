@@ -25,20 +25,20 @@
         </Group>
 
         <!-- Prompt, hora y cursor parpadeante -->
-        <PartText x="36" y="140" width="56" height="110" name="prompt">
+        <PartText x="48" y="144" width="52" height="104" name="prompt">
             <Text align="CENTER">
-                <Font family="jbmono_bold" size="80" color="#D97757"><![CDATA[>]]></Font>
+                <Font family="jbmono_bold" size="72" color="#D97757"><![CDATA[>]]></Font>
             </Text>
         </PartText>
-        <DigitalClock x="88" y="128" width="296" height="130">
-            <TimeText format="hh:mm" hourFormat="SYNC_TO_DEVICE" align="CENTER" x="0" y="0" width="296" height="130">
-                <Font family="jbmono_bold" size="94" color="#F0EEE6" />
+        <DigitalClock x="98" y="130" width="262" height="126">
+            <TimeText format="hh:mm" hourFormat="SYNC_TO_DEVICE" align="CENTER" x="0" y="0" width="262" height="126">
+                <Font family="jbmono_bold" size="86" color="#F0EEE6" />
             </TimeText>
         </DigitalClock>
-        <PartDraw x="388" y="158" width="28" height="70" name="cursor">
+        <PartDraw x="368" y="161" width="24" height="64" name="cursor">
             <Variant mode="AMBIENT" target="alpha" value="0" />
             <Transform target="alpha" value="([SECOND] % 2) * 255" />
-            <Rectangle x="0" y="0" width="22" height="70"><Fill color="#D97757" /></Rectangle>
+            <Rectangle x="0" y="0" width="20" height="64"><Fill color="#D97757" /></Rectangle>
         </PartDraw>
 
         <!-- Fecha como comentario de codigo -->
