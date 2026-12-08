@@ -185,4 +185,7 @@ proyecto("caratula-gemini", "mx.local.caratulagemini", "Gemini", xml_gemini(),
          {"fondo": fondo_gemini(), "destello": destello(88)})
 proyecto("caratula-chatgpt", "mx.local.caratulagpt", "ChatGPT", xml_chatgpt(),
          {"logo": Image.open(RAIZ / "logo_chatgpt.png")})
+import tocables  # bateria, pulso y pasos tocables
+
+tocables.aplicar(["caratula-gemini", "caratula-chatgpt"])
 print("listo")

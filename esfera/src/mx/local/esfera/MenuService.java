@@ -154,7 +154,7 @@ public class MenuService extends AccessibilityService {
             return true;
         });
         // cubre toda la zona desde la que Samsung deja subir su menu
-        int alto = getResources().getDisplayMetrics().heightPixels * 3 / 10;
+        int alto = getResources().getDisplayMetrics().heightPixels * 27 / 100;
         WindowManager.LayoutParams p = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, alto,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,

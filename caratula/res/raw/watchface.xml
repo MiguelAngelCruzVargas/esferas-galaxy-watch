@@ -22,12 +22,24 @@
             <Arc centerX="225" centerY="225" width="400" height="400" startAngle="235" endAngle="305">
                 <Stroke color="#10343F" thickness="14" cap="ROUND" />
             </Arc>
+            <Arc centerX="225" centerY="225" width="400" height="400" startAngle="55" endAngle="125">
+                <Stroke color="#3D2A0A" thickness="14" cap="ROUND" />
+            </Arc>
+        </PartDraw>
+        <PartDraw x="0" y="0" width="450" height="450" name="pilaArco">
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+            <Transform target="alpha" value="[BATTERY_PERCENT] &lt; 20 ? 0 : 255" />
             <Arc centerX="225" centerY="225" width="400" height="400" startAngle="235" endAngle="236">
                 <Transform target="endAngle" value="235 + clamp([BATTERY_PERCENT] * 0.7, 1, 70)" />
                 <Stroke color="#4CC9F0" thickness="14" cap="ROUND" />
             </Arc>
-            <Arc centerX="225" centerY="225" width="400" height="400" startAngle="55" endAngle="125">
-                <Stroke color="#3D2A0A" thickness="14" cap="ROUND" />
+        </PartDraw>
+        <PartDraw x="0" y="0" width="450" height="450" name="pilaArcoBaja">
+            <Variant mode="AMBIENT" target="alpha" value="0" />
+            <Transform target="alpha" value="[BATTERY_PERCENT] &lt; 20 ? 255 : 0" />
+            <Arc centerX="225" centerY="225" width="400" height="400" startAngle="235" endAngle="236">
+                <Transform target="endAngle" value="235 + clamp([BATTERY_PERCENT] * 0.7, 1, 70)" />
+                <Stroke color="#FF5252" thickness="14" cap="ROUND" />
             </Arc>
         </PartDraw>
         <PartDraw x="0" y="0" width="450" height="450" name="pasosArco">
@@ -56,30 +68,50 @@
         </DigitalClock>
 
         <!-- Datos: bateria, pulso y pasos -->
-        <PartText x="62" y="264" width="108" height="40" name="bateria">
+        <Group x="62" y="256" width="108" height="58" name="toca_bateria">
+            <Launch target="BATTERY_STATUS" />
             <Variant mode="AMBIENT" target="alpha" value="0" />
+            <PartText x="0" y="8" width="108" height="40" name="bateria"><Transform target="alpha" value="[BATTERY_PERCENT] &lt; 20 ? 0 : 255" />
+            
             <Text align="CENTER">
                 <Font family="SYNC_TO_DEVICE" size="30" color="#4CC9F0">
                     <Template>%d%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
                 </Font>
             </Text>
         </PartText>
-        <PartText x="171" y="264" width="108" height="40" name="pulso">
+            <PartText x="0" y="8" width="108" height="40" name="bateriaBaja"><Transform target="alpha" value="[BATTERY_PERCENT] &lt; 20 ? 255 : 0" />
+            
+            <Text align="CENTER">
+                <Font family="SYNC_TO_DEVICE" size="30" color="#FF5252">
+                    <Template>%d%%<Parameter expression="[BATTERY_PERCENT]" /></Template>
+                </Font>
+            </Text>
+        </PartText>
+        </Group>
+        <Group x="171" y="256" width="108" height="58" name="toca_pulso">
+            <Launch target="HEALTH_HEART_RATE" />
             <Variant mode="AMBIENT" target="alpha" value="0" />
+            <PartText x="0" y="8" width="108" height="40" name="pulso">
+            
             <Text align="CENTER">
                 <Font family="SYNC_TO_DEVICE" size="30" color="#F72585">
                     <Template>♥ %d<Parameter expression="[HEART_RATE]" /></Template>
                 </Font>
             </Text>
         </PartText>
-        <PartText x="272" y="264" width="126" height="40" name="pasos">
+        </Group>
+        <Group x="272" y="256" width="126" height="58" name="toca_pasos">
+            <Launch target="com.samsung.android.wear.shealth/com.samsung.android.wear.shealth.app.home.HomeActivity" />
             <Variant mode="AMBIENT" target="alpha" value="0" />
+            <PartText x="0" y="8" width="126" height="40" name="pasos">
+            
             <Text align="CENTER">
                 <Font family="SYNC_TO_DEVICE" size="30" color="#FCA311">
                     <Template>👣 %d<Parameter expression="[STEP_COUNT]" /></Template>
                 </Font>
             </Text>
         </PartText>
+        </Group>
 
         <!-- Boton que abre el menu Esfera -->
         <Group x="135" y="320" width="180" height="90" name="botonApps">

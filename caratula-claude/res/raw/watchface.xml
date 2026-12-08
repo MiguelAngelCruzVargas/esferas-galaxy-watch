@@ -68,30 +68,50 @@
         </PartText>
 
         <!-- Datos -->
-        <PartText x="34" y="290" width="124" height="36" name="bateria">
+        <Group x="34" y="278" width="124" height="50" name="toca_bateria">
+            <Launch target="BATTERY_STATUS" />
             <Variant mode="AMBIENT" target="alpha" value="0" />
+            <PartText x="0" y="12" width="124" height="36" name="bateria"><Transform target="alpha" value="[BATTERY_PERCENT] &lt; 20 ? 0 : 255" />
+            
             <Text align="CENTER">
                 <Font family="jbmono" size="27" color="#9BC48A">
                     <Template>bat:%d<Parameter expression="[BATTERY_PERCENT]" /></Template>
                 </Font>
             </Text>
         </PartText>
-        <PartText x="163" y="290" width="124" height="36" name="pulso">
+            <PartText x="0" y="12" width="124" height="36" name="bateriaBaja"><Transform target="alpha" value="[BATTERY_PERCENT] &lt; 20 ? 255 : 0" />
+            
+            <Text align="CENTER">
+                <Font family="jbmono" size="27" color="#FF5252">
+                    <Template>bat:%d<Parameter expression="[BATTERY_PERCENT]" /></Template>
+                </Font>
+            </Text>
+        </PartText>
+        </Group>
+        <Group x="163" y="278" width="124" height="50" name="toca_pulso">
+            <Launch target="HEALTH_HEART_RATE" />
             <Variant mode="AMBIENT" target="alpha" value="0" />
+            <PartText x="0" y="12" width="124" height="36" name="pulso">
+            
             <Text align="CENTER">
                 <Font family="jbmono" size="27" color="#E58FA0">
                     <Template>bpm:%d<Parameter expression="[HEART_RATE]" /></Template>
                 </Font>
             </Text>
         </PartText>
-        <PartText x="292" y="290" width="124" height="36" name="pasos">
+        </Group>
+        <Group x="292" y="278" width="124" height="50" name="toca_pasos">
+            <Launch target="com.samsung.android.wear.shealth/com.samsung.android.wear.shealth.app.home.HomeActivity" />
             <Variant mode="AMBIENT" target="alpha" value="0" />
+            <PartText x="0" y="12" width="124" height="36" name="pasos">
+            
             <Text align="CENTER">
                 <Font family="jbmono" size="27" color="#8FB6E5">
                     <Template>st:%d<Parameter expression="[STEP_COUNT]" /></Template>
                 </Font>
             </Text>
         </PartText>
+        </Group>
 
         <!-- Caja de comando: abre el menu Esfera -->
         <Group x="115" y="332" width="220" height="86" name="botonApps">
