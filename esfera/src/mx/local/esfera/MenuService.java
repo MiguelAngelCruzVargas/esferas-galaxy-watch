@@ -30,8 +30,9 @@ public class MenuService extends AccessibilityService {
 
     private static final String SYSUI = "com.samsung.android.wearable.sysui";
     private static final String CARATULA = SYSUI + ":id/item_watchface";
-    // Franja que atrapa la deslizada antes que Samsung; por ahora solo en el Watch4
-    private static final boolean CON_FRANJA = "SM-R860".equals(android.os.Build.MODEL);
+    // Franja que atrapa la deslizada antes que Samsung: Watch4 (SM-R860) y Watch7 (SM-L300)
+    private static final boolean CON_FRANJA = android.os.Build.MODEL.startsWith("SM-R860")
+            || android.os.Build.MODEL.startsWith("SM-L300");
 
     private static MenuService activo;
     private View franja;
