@@ -85,7 +85,7 @@ final class Red {
 
     /** Pregunta a la PC en que va Claude Code. Lanza excepcion si no hay conexion. */
     static JSONObject consultar(Network red) throws Exception {
-        URL url = new URL(Config.BASE + "/estado");
+        URL url = new URL(Config.BASE + "/estado?mirando=1");
         HttpURLConnection con = (HttpURLConnection) (red == null ? url.openConnection() : red.openConnection(url));
         con.setConnectTimeout(4000);
         con.setReadTimeout(4000);

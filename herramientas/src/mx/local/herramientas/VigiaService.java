@@ -96,13 +96,7 @@ public class VigiaService extends Service {
 
     /** Claude Code pide permiso: enciende la pantalla y abre Si / No. */
     private void preguntar(JSONObject p) {
-        Intent pantalla = new Intent(this, PermisoActivity.class)
-                .putExtra("id", p.optString("id"))
-                .putExtra("proyecto", p.optString("proyecto"))
-                .putExtra("detalle", p.optString("detalle"))
-                .putExtra("si", p.optBoolean("si"))
-                .putExtra("hasta", System.currentTimeMillis() + 55000)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        Intent pantalla = PermisoActivity.para(this, p);
         PendingIntent abrir = PendingIntent.getActivity(this, 3, pantalla,
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, "te-necesita")

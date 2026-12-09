@@ -48,6 +48,7 @@
 
         <!-- Hablar (recordatorios y preguntas) se abre desde la app Claude: ya no es otra app -->
         <activity android:name=".ChatActivity" android:label="Hablar" android:exported="false" />
+        <activity android:name=".LlaveActivity" android:label="Conectar" android:exported="false" />
         <activity android:name=".PermisoActivity" android:label="Permiso" android:exported="false"
             android:taskAffinity="mx.local.permiso" android:excludeFromRecents="true"
             android:showWhenLocked="true" android:turnScreenOn="true" />

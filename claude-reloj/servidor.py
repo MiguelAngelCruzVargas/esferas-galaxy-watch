@@ -8,6 +8,7 @@ POST /voz             lo mismo, dictada: se transcribe aqui (ver voz.py)
 POST /sesiones        (solo en el VPS) la PC copia ahi en que va Claude Code
 POST /permiso         (solo en el VPS) la PC pregunta si/no; espera si hay un reloj en "Avisame"
 POST /responder       (solo en el VPS) el reloj contesta (firmado; ver permiso.py)
+GET /llave, POST /llave/iniciar y /llave/codigo  (solo en el VPS) conectar la cuenta de Claude desde el celular
 
 Si existe vps.txt (la direccion del VPS), el de la PC solo le va reenviando las sesiones.
 """
@@ -25,6 +26,7 @@ from urllib.parse import parse_qs, urlsplit
 from avisos import avisar, cambios
 from chat import preguntar
 from frase import frase
+import llave
 from estado import PUERTO, aviso, exportar, hay_trabajo, importar, resumen
 from recordatorios import entender
 from voz import transcribir
@@ -33,7 +35,7 @@ CLAVE = (Path(__file__).parent / "clave.txt").read_text(encoding="utf-8").strip(
 ESPERA = 240  # segundos como mucho antes de contestar "nada nuevo"
 EN_VPS = bool(os.environ.get("RELOJ_VPS"))
 DESTINO = Path(__file__).parent / "vps.txt"
-VIGIA = {"t": 0.0, "turno": 0}  # ultima vez que el reloj esperaba avisos y cual es su conexion mas nueva
+VIGIA = {"t": 0.0, "mira": 0.0, "turno": 0}  # ultima vez que el reloj esperaba avisos y cual es su conexion mas nueva
 PERMISO = {}            # a lo mucho una pregunta a la vez, solo en memoria
 candado_permiso = threading.Lock()
 
@@ -42,7 +44,9 @@ def preguntar_permiso(datos):
     """La PC espera aqui la respuesta del reloj (si hay reloj escuchando)."""
     contestado = threading.Event()
     with candado_permiso:
-        if PERMISO or time.time() - VIGIA["t"] > 20:
+        ahora = time.time()
+        # hay reloj si esta en "Avisame" o si la app Claude esta abierta con la pantalla encendida
+        if PERMISO or (ahora - VIGIA["t"] > 20 and ahora - VIGIA["mira"] > 7):
             return {"hay_reloj": False}
         PERMISO.update(id=str(datos["id"])[:40], proyecto=str(datos["proyecto"])[:40],
                        detalle=str(datos["detalle"])[:400], si=bool(datos["si"]), entregado=False,
@@ -88,13 +92,35 @@ class Manejador(BaseHTTPRequestHandler):
         return (origen.is_private and urlsplit(self.path).path in rutas
                 and hmac.compare_digest(clave.encode(), CLAVE.encode()))
 
+    def pagina(self):
+        cuerpo = llave.PAGINA.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+                         "connect-src 'self'; form-action 'none'; base-uri 'none'")
+        self.end_headers()
+        self.wfile.write(cuerpo)
+
     def do_GET(self):
+        if EN_VPS and urlsplit(self.path).path == "/llave" and ipaddress.ip_address(self.client_address[0]).is_private:
+            self.pagina()  # solo la pagina; todo lo que hace algo exige la clave
+            return
         if not self.autorizado("/estado", "/esperar", "/cara"):
             self.send_error(404)
             return
         partes = urlsplit(self.path)
         if partes.path == "/estado":
-            self.responder(resumen())
+            datos = resumen()
+            if "mirando=1" in partes.query:  # la app Claude abierta: puede contestar permisos sin "Avisame"
+                VIGIA["mira"] = time.time()
+                pedido = permiso_nuevo()
+                if pedido:
+                    datos = dict(datos, permiso=pedido)
+            self.responder(datos)
             return
         if partes.path == "/cara":
             self.responder({"frase": frase()})
@@ -131,7 +157,7 @@ class Manejador(BaseHTTPRequestHandler):
         maximo = {"/voz": 1_500_000, "/sesiones": 40_000}.get(ruta, 4000)
         rutas = ("/preguntar", "/voz")
         if EN_VPS:
-            rutas += ("/sesiones", "/permiso", "/responder")
+            rutas += ("/sesiones", "/permiso", "/responder", "/llave/iniciar", "/llave/codigo")
         if not (self.autorizado(*rutas) and largo.isdigit() and 0 < int(largo) <= maximo):
             self.send_error(404)
             return
@@ -145,6 +171,15 @@ class Manejador(BaseHTTPRequestHandler):
                 self.send_error(400)
                 return
             self.responder({"ok": True})
+            return
+        if ruta == "/llave/iniciar":
+            self.responder(llave.iniciar())
+            return
+        if ruta == "/llave/codigo":
+            try:
+                self.responder(llave.codigo(str(json.loads(cuerpo)["codigo"])))
+            except (ValueError, KeyError, TypeError):
+                self.send_error(400)
             return
         if ruta in ("/permiso", "/responder"):
             try:

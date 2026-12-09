@@ -35,9 +35,11 @@ def entorno():
     limpio = {k: v for k, v in os.environ.items() if not k.upper().startswith(("CLAUDE", "ANTHROPIC"))}
     if CUENTA.exists():
         limpio["CLAUDE_CONFIG_DIR"] = str(CUENTA)
-    llave = AQUI / "token.txt"  # en el VPS: la que genera "claude setup-token"
-    if llave.exists():
-        limpio["CLAUDE_CODE_OAUTH_TOKEN"] = llave.read_text(encoding="utf-8").strip()
+    # en el VPS: la que genera "claude setup-token" (home\ es lo unico que el servicio puede escribir)
+    for llave in (AQUI / "home" / "token.txt", AQUI / "token.txt"):
+        if llave.exists():
+            limpio["CLAUDE_CODE_OAUTH_TOKEN"] = llave.read_text(encoding="utf-8").strip()
+            break
     return limpio
 
 

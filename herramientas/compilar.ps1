@@ -52,6 +52,7 @@ Push-Location build\lib
 & "$java\jar.exe" xf classes.jar android/support/wearable/complications android/support/wearable/internal/aidl; Assert-Ok classes
 & "$java\jar.exe" cf complicaciones.jar android; Assert-Ok recorte
 Pop-Location
+& python ..\claude-reloj\qr_llave.py; Assert-Ok qr
 & "$bt\aapt2.exe" compile --dir res -o build\res.zip; Assert-Ok aapt2-compile
 & "$bt\aapt2.exe" link -I $jar --manifest AndroidManifest.xml --java build\gen -o build\base.apk build\res.zip; Assert-Ok aapt2-link
 $fuentes = (Get-ChildItem src, build\gen -Recurse -Filter *.java).FullName

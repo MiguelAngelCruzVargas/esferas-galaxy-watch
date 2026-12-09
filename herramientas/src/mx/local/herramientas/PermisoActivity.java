@@ -2,6 +2,8 @@ package mx.local.herramientas;
 
 import android.app.Activity;
 import android.app.NotificationManager;
+import android.content.Context;
+import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -16,6 +18,8 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import org.json.JSONObject;
+
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
@@ -29,6 +33,17 @@ public class PermisoActivity extends Activity {
     private String id, detalle;
     private TextView si, no, estado;
     private boolean seguro, enviado;
+
+    /** La pantalla de Si / No para un permiso que mando el servidor. */
+    static Intent para(Context c, JSONObject p) {
+        return new Intent(c, PermisoActivity.class)
+                .putExtra("id", p.optString("id"))
+                .putExtra("proyecto", p.optString("proyecto"))
+                .putExtra("detalle", p.optString("detalle"))
+                .putExtra("si", p.optBoolean("si"))
+                .putExtra("hasta", System.currentTimeMillis() + 55000)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+    }
 
     @Override
     protected void onCreate(Bundle b) {

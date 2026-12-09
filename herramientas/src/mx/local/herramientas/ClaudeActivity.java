@@ -102,6 +102,8 @@ public class ClaudeActivity extends Activity {
                     tarea = r.optString("tarea");
                     paso = r.optString("paso");
                     desde = SystemClock.elapsedRealtime() - r.optLong("hace") * 1000;
+                    JSONObject permiso = r.optJSONObject("permiso");
+                    if (permiso != null) startActivity(PermisoActivity.para(ClaudeActivity.this, permiso));
                     vista.invalidate();
                 });
             } catch (Exception e) {

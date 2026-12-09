@@ -303,7 +303,9 @@ public class ChatActivity extends Activity {
         if (!esperando) return;
         esperando = false;
         soltarRed();
-        reposo(r);
+        boolean sinCuenta = r.contains("Not logged in") || r.contains("/login");
+        reposo(sinCuenta ? "Falta conectar tu cuenta de Claude. Escanea el QR con tu celular." : r);
+        if (sinCuenta) startActivity(new Intent(this, LlaveActivity.class));
         bicho.invalidate();
         rollo.scrollTo(0, 0);
         if (!isDestroyed()) Lienzo.vibrar(this, 0, 80);

@@ -3,7 +3,7 @@
     <Metadata key="CLOCK_TYPE" value="DIGITAL" />
     <Metadata key="PREVIEW_TIME" value="10:10:00" />
     <UserConfigurations>
-        <ListConfiguration id="color" displayName="color_titulo" defaultValue="0"><ListOption id="0" displayName="color_0" /><ListOption id="1" displayName="color_1" /><ListOption id="2" displayName="color_2" /><ListOption id="3" displayName="color_3" /></ListConfiguration>
+        <ListConfiguration id="color" displayName="color_titulo" icon="preview" defaultValue="0"><ListOption id="0" displayName="color_0" icon="preview" /><ListOption id="1" displayName="color_1" icon="preview" /><ListOption id="2" displayName="color_2" icon="preview" /><ListOption id="3" displayName="color_3" icon="preview" /></ListConfiguration>
     </UserConfigurations>
     <Scene backgroundColor="#000000">
         <Group x="0" y="0" width="450" height="450" name="estanque">
