@@ -4,6 +4,7 @@ Uso: python hook.py trabajando|esperando|listo|fin
 No escribe nada en pantalla y nunca falla, para no estorbar a Claude Code.
 """
 import json
+import re
 import socket
 import subprocess
 import sys
@@ -31,6 +32,40 @@ def corto(texto, largo=60):
     return texto if len(texto) <= largo else texto[:largo - 1] + "…"
 
 
+def ultimo_mensaje(datos):
+    """Lo ultimo que dijo Claude: viene en el hook o se saca del final de la conversacion."""
+    texto = datos.get("last_assistant_message")
+    if isinstance(texto, str) and texto.strip():
+        return texto
+    try:
+        with open(datos["transcript_path"], "rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 300_000))
+            lineas = f.read().decode("utf-8", "replace").splitlines()
+        for linea in reversed(lineas):
+            try:
+                d = json.loads(linea)
+            except ValueError:
+                continue
+            if d.get("type") == "assistant":
+                partes = [b.get("text", "") for b in d.get("message", {}).get("content", [])
+                          if isinstance(b, dict) and b.get("type") == "text"]
+                if any(p.strip() for p in partes):
+                    return partes[-1]
+    except (OSError, KeyError):
+        pass
+    return ""
+
+
+def resumir(texto, largo=56):
+    """Primera linea con contenido, sin simbolos de markdown."""
+    for linea in str(texto).splitlines():
+        limpia = re.sub(r"^[\s#>*\-•\d.)]+", "", linea).replace("**", "").replace("`", "").strip()
+        if len(limpia) > 3:
+            return corto(limpia, largo)
+    return ""
+
+
 def detalles(datos, estado):
     """(tarea, paso) segun el evento; None deja lo que ya habia."""
     evento = datos.get("hook_event_name", "")
@@ -45,6 +80,8 @@ def detalles(datos, estado):
     entrada = datos.get("tool_input") or {}
     if estado == "esperando":
         return None, "Te hizo una pregunta"
+    if evento == "Stop":
+        return None, resumir(ultimo_mensaje(datos))  # el reloj muestra con que termino
     if evento != "PostToolUse":
         return None, "" if estado == "listo" else None
     archivo = Path(str(entrada.get("file_path", ""))).name

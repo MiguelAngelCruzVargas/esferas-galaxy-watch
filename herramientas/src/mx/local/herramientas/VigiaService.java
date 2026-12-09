@@ -146,7 +146,8 @@ public class VigiaService extends Service {
                     avisar("te-necesita", "Claude te necesita", r.optString("proyecto"));
                     quietos = 0;
                 } else if (evento.equals("listo")) {
-                    avisar("termino", "Claude termino", r.optString("proyecto"));
+                    avisar("termino", "Claude termino", r.optString("detalle").isEmpty() ? r.optString("proyecto")
+                            : r.optString("proyecto") + ": " + r.optString("detalle"));
                     if (!r.optBoolean("activo")) break;  // ya no queda nada: se apaga para no gastar
                 } else if (r.optBoolean("activo")) {
                     quietos = 0;

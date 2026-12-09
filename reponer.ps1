@@ -15,4 +15,4 @@ $serial = (Read-Host "   Direccion IP y puerto de la pantalla principal").Trim()
 & $adb connect $serial
 & "$PSScriptRoot\reaplicar.ps1" -Serial $serial
 ""
-"Falta a mano: instalar WhatsApp desde la Play Store del reloj y apagar la Depuracion inalambrica."
+"Falta a mano: instalar WhatsApp desde la Play Store del reloj, conectar la cuenta de Claude (Claude > Hablar > QR) y apagar la Depuracion inalambrica."

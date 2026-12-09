@@ -52,7 +52,12 @@ public class ClaudeActivity extends Activity {
 
             @Override
             public boolean onTouchEvent(MotionEvent e) {
-                if (e.getAction() != MotionEvent.ACTION_UP || e.getY() < getHeight() * 0.7f) return true;
+                if (e.getAction() != MotionEvent.ACTION_UP) return true;
+                if (e.getY() < getHeight() * 0.22f) {  // tocar la mascota: vincular otra PC
+                    startActivity(new Intent(ClaudeActivity.this, VincularActivity.class));
+                    return true;
+                }
+                if (e.getY() < getHeight() * 0.7f) return true;
                 if (e.getX() < getWidth() / 2f) alternar();
                 else startActivity(new Intent(ClaudeActivity.this, ChatActivity.class).putExtra("hablar", true));
                 return true;

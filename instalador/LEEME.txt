@@ -1,0 +1,34 @@
+RELOJ CLAUDE - INSTALADOR PARA UNA PC
+=====================================
+
+Para que sirve: conectar Claude Code de ESTA computadora con tu reloj (avisos de "terminó" /
+"te necesita" y, si quieres, contestar Si / No a los permisos desde la muñeca).
+
+Pasos
+  1. Descomprime la carpeta y haz doble clic en  Instalar.cmd
+  2. En el reloj: app Claude > toca la mascota de arriba ("Vincular una PC"). Sale un codigo de
+     12 letras (vale 5 minutos y una sola vez).
+  3. Escribe el codigo en la ventana. Listo.
+  4. Abre una sesion NUEVA de Claude Code y, en el reloj, toca "Avisame".
+
+Quitarlo: Desinstalar.cmd (devuelve tu configuracion de Claude Code; hay copias *.antes-reloj-*).
+
+Por que no es un .exe
+  Los programas empaquetados en .exe suelen dar falsas alarmas en los antivirus. Aqui todo es
+  texto que puedes leer:  instalar.py (el instalador) y archivos\*.py (lo que se instala).
+  Nada se descarga de internet salvo Python (si falta) desde winget, el instalador de Microsoft.
+  Aun asi, ningun instalador puede garantizar "cero alertas" si no esta firmado con un certificado
+  de pago. Si tu antivirus protesta:
+    - Comprueba el paquete: el SHA-256 que dio empaquetar.py debe coincidir con
+        certutil -hashfile RelojClaude-Instalador.zip SHA256
+    - Si bajaste el zip de internet: clic derecho > Propiedades > Desbloquear, ANTES de descomprimir.
+    - Puedes subirlo a virustotal.com para ver que dicen varios antivirus.
+
+Que toca en tu PC (nada mas)
+  - %LOCALAPPDATA%\RelojClaude\   los programas y 3 archivos con la direccion, la clave y la firma
+  - ~\.claude\settings.json       (y ~\.claude-*\ si existen) solo los avisos de este proyecto,
+                                  con copia de respaldo al lado
+  No abre puertos hacia internet: el reloj habla con tu servidor y esta PC solo le manda el estado.
+
+La direccion del servidor, la clave y la firma NO vienen en este paquete: viajan cifradas desde el
+reloj con el codigo; el servidor solo ve datos cifrados.

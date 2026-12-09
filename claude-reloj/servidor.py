@@ -8,6 +8,7 @@ POST /voz             lo mismo, dictada: se transcribe aqui (ver voz.py)
 POST /sesiones        (solo en el VPS) la PC copia ahi en que va Claude Code
 POST /permiso         (solo en el VPS) la PC pregunta si/no; espera si hay un reloj en "Avisame"
 POST /responder       (solo en el VPS) el reloj contesta (firmado; ver permiso.py)
+POST /vincular/ofrecer, /vincular/reclamar y GET /vincular/estado  (solo en el VPS) vincular una PC nueva con el reloj
 GET /llave, POST /llave/iniciar y /llave/codigo  (solo en el VPS) conectar la cuenta de Claude desde el celular
 
 Si existe vps.txt (la direccion del VPS), el de la PC solo le va reenviando las sesiones.
@@ -27,6 +28,7 @@ from avisos import avisar, cambios
 from chat import preguntar
 from frase import frase
 import llave
+import vincular
 from estado import PUERTO, aviso, exportar, hay_trabajo, importar, resumen
 from recordatorios import entender
 from voz import transcribir
@@ -109,10 +111,13 @@ class Manejador(BaseHTTPRequestHandler):
         if EN_VPS and urlsplit(self.path).path == "/llave" and ipaddress.ip_address(self.client_address[0]).is_private:
             self.pagina()  # solo la pagina; todo lo que hace algo exige la clave
             return
-        if not self.autorizado("/estado", "/esperar", "/cara"):
+        if not self.autorizado("/estado", "/esperar", "/cara", *(("/vincular/estado",) if EN_VPS else ())):
             self.send_error(404)
             return
         partes = urlsplit(self.path)
+        if partes.path == "/vincular/estado":
+            self.responder({"reclamada": vincular.reclamada()})
+            return
         if partes.path == "/estado":
             datos = resumen()
             if "mirando=1" in partes.query:  # la app Claude abierta: puede contestar permisos sin "Avisame"
@@ -146,7 +151,7 @@ class Manejador(BaseHTTPRequestHandler):
             nuevo = aviso(desde)
             if nuevo:
                 self.responder({"evento": nuevo["estado"], "proyecto": nuevo.get("proyecto", ""),
-                                "desde": nuevo["inicio"], "activo": hay_trabajo()})
+                                "detalle": nuevo.get("paso", ""), "desde": nuevo["inicio"], "activo": hay_trabajo()})
                 return
             time.sleep(1)
         self.responder({"evento": "", "desde": desde, "activo": hay_trabajo()})
@@ -155,9 +160,21 @@ class Manejador(BaseHTTPRequestHandler):
         largo = self.headers.get("Content-Length", "")
         ruta = urlsplit(self.path).path
         maximo = {"/voz": 1_500_000, "/sesiones": 40_000}.get(ruta, 4000)
+        if (EN_VPS and ruta == "/vincular/reclamar" and largo.isdigit() and 0 < int(largo) <= 1000
+                and ipaddress.ip_address(self.client_address[0]).is_private):
+            try:  # la PC nueva aun no tiene clave: la protegen el codigo, los 5 minutos y el tope de intentos
+                paquete = vincular.reclamar(json.loads(self.rfile.read(int(largo)))["id"])
+            except (ValueError, KeyError, TypeError):
+                self.send_error(400)
+                return
+            if paquete is None:
+                self.send_error(404)
+            else:
+                self.responder(paquete)
+            return
         rutas = ("/preguntar", "/voz")
         if EN_VPS:
-            rutas += ("/sesiones", "/permiso", "/responder", "/llave/iniciar", "/llave/codigo")
+            rutas += ("/sesiones", "/permiso", "/responder", "/llave/iniciar", "/llave/codigo", "/vincular/ofrecer")
         if not (self.autorizado(*rutas) and largo.isdigit() and 0 < int(largo) <= maximo):
             self.send_error(404)
             return
@@ -171,6 +188,12 @@ class Manejador(BaseHTTPRequestHandler):
                 self.send_error(400)
                 return
             self.responder({"ok": True})
+            return
+        if ruta == "/vincular/ofrecer":
+            try:
+                self.responder(vincular.ofrecer(json.loads(cuerpo)))
+            except (ValueError, KeyError, TypeError):
+                self.send_error(400)
             return
         if ruta == "/llave/iniciar":
             self.responder(llave.iniciar())

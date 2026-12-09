@@ -67,6 +67,20 @@ final class Red {
         }
     }
 
+    /** Deja el paquete cifrado para vincular una PC nueva. */
+    static boolean ofrecerVinculo(Network red, JSONObject paquete) throws Exception {
+        return mandar(red, "/vincular/ofrecer", paquete.toString().getBytes(StandardCharsets.UTF_8)).optBoolean("ok");
+    }
+
+    static boolean vinculoReclamado(Network red) throws Exception {
+        HttpURLConnection con = abrir(red, "/vincular/estado", 8000);
+        try {
+            return leer(con).optBoolean("reclamada");
+        } finally {
+            con.disconnect();
+        }
+    }
+
     /** Contesta si/no a un permiso de Claude Code. */
     static boolean responder(Network red, String id, String decision, String firma) throws Exception {
         return mandar(red, "/responder", new JSONObject().put("id", id).put("decision", decision)
