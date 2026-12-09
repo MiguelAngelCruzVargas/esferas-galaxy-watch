@@ -72,13 +72,15 @@ def ofrecer(datos):
     campos = {k: str(datos[k]) for k in ("id", "sal", "nonce", "datos", "tag")}
     if sum(map(len, campos.values())) > 3000:
         raise ValueError("muy grande")
+    # opcional: la PC nueva tendra su propia clave; aqui solo viaja su huella (ver pcs.py)
+    pc = {"id": str(datos.get("pc_id", ""))[:16], "hash": str(datos.get("pc_hash", ""))[:64]}
     with _candado:
         _oferta.clear()
-        _oferta.update(campos, t=time.time(), reclamada=False)
+        _oferta.update(campos, t=time.time(), reclamada=False, pc=pc)
     return {"ok": True}
 
 
-def reclamar(identificador_):
+def reclamar(identificador_, al_reclamar=None):
     """Entrega el paquete una sola vez. No pide clave (la PC nueva aun no la tiene); la proteccion
     es el codigo de 12 letras, los 5 minutos y el tope de intentos."""
     ahora = time.time()
@@ -91,6 +93,9 @@ def reclamar(identificador_):
                 or not hmac.compare_digest(_oferta["id"], str(identificador_))):
             return None
         paquete = {k: _oferta[k] for k in ("sal", "nonce", "datos", "tag")}
+        pc = _oferta.get("pc")
+        if al_reclamar and pc and pc["id"] and pc["hash"]:
+            al_reclamar(pc["id"], pc["hash"])
         _oferta.clear()
         _oferta.update(reclamada=True, t=ahora)
         return paquete

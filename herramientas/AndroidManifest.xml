@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="mx.local.herramientas" android:versionCode="4" android:versionName="1.3">
+    package="mx.local.herramientas" android:versionCode="5" android:versionName="1.4">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="34" />
     <uses-feature android:name="android.hardware.type.watch" />
@@ -49,6 +49,7 @@
         <!-- Hablar (recordatorios y preguntas) se abre desde la app Claude: ya no es otra app -->
         <activity android:name=".ChatActivity" android:label="Hablar" android:exported="false" />
         <activity android:name=".VincularActivity" android:label="Vincular" android:exported="false" />
+        <activity android:name=".AjustesActivity" android:label="Ajustes" android:exported="false" />
         <activity android:name=".LlaveActivity" android:label="Conectar" android:exported="false" />
         <activity android:name=".PermisoActivity" android:label="Permiso" android:exported="false"
             android:taskAffinity="mx.local.permiso" android:excludeFromRecents="true"

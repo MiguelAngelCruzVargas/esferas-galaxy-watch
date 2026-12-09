@@ -1,33 +1,51 @@
-RELOJ CLAUDE - INSTALADOR PARA UNA PC
-=====================================
+RELOJ CLAUDE - INSTALADOR PARA UNA PC (Windows, Mac y Linux)
+==============================================================
 
 Para que sirve: conectar Claude Code de ESTA computadora con tu reloj (avisos de "terminó" /
 "te necesita" y, si quieres, contestar Si / No a los permisos desde la muñeca).
 
 Pasos
-  1. Descomprime la carpeta y haz doble clic en  Instalar.cmd
+  1. Descomprime la carpeta y abre el instalador de tu sistema:
+       Windows   doble clic en  Instalar.cmd
+       Mac       doble clic en  Instalar.command
+                 (la primera vez, si dice que no se puede abrir: clic derecho > Abrir)
+       Linux     ./instalar.sh   o   sh instalar.sh   (clic derecho > Ejecutar, segun tu escritorio)
   2. En el reloj: app Claude > toca la mascota de arriba ("Vincular una PC"). Sale un codigo de
      12 letras (vale 5 minutos y una sola vez).
-  3. Escribe el codigo en la ventana. Listo.
+  3. Escribe el codigo en la ventana y pulsa "Conectar e instalar". Listo.
   4. Abre una sesion NUEVA de Claude Code y, en el reloj, toca "Avisame".
 
-Quitarlo: Desinstalar.cmd (devuelve tu configuracion de Claude Code; hay copias *.antes-reloj-*).
+Quitarlo: boton "Quitar de esta PC" de la misma ventana (o Desinstalar.cmd en Windows, o
+  python3 instalar.py --quitar). Devuelve tu configuracion de Claude Code; hay copias *.antes-reloj-*.
 
-Por que no es un .exe
-  Los programas empaquetados en .exe suelen dar falsas alarmas en los antivirus. Aqui todo es
-  texto que puedes leer:  instalar.py (el instalador) y archivos\*.py (lo que se instala).
-  Nada se descarga de internet salvo Python (si falta) desde winget, el instalador de Microsoft.
+Que necesita
+  Python 3 con tkinter (para la ventana).
+    Windows  python.org o winget; Instalar.cmd te ofrece instalarlo con winget si falta.
+    Mac      el Python de python.org trae todo. El que viene con las herramientas de Apple tiene una
+             ventana antigua que a veces falla: si pasa, instala el de python.org.
+    Linux    sudo apt install python3 python3-tk   (Fedora: sudo dnf install python3-tkinter)
+  Si no hay pantalla o falta tkinter, el instalador sigue solo en la terminal (--texto).
+
+Por que no es un .exe / .dmg
+  Los programas empaquetados suelen dar falsas alarmas en los antivirus. Aqui todo es texto que
+  puedes leer:  instalar.py (lo que hace), interfaz.py (la ventana) y archivos/*.py (lo que se instala).
+  Nada se descarga de internet salvo Python en Windows (si falta) desde winget, de Microsoft.
   Aun asi, ningun instalador puede garantizar "cero alertas" si no esta firmado con un certificado
   de pago. Si tu antivirus protesta:
     - Comprueba el paquete: el SHA-256 que dio empaquetar.py debe coincidir con
-        certutil -hashfile RelojClaude-Instalador.zip SHA256
-    - Si bajaste el zip de internet: clic derecho > Propiedades > Desbloquear, ANTES de descomprimir.
+        Windows: certutil -hashfile RelojClaude-Instalador.zip SHA256
+        Mac/Linux: shasum -a 256 RelojClaude-Instalador.zip
+    - Si bajaste el zip de internet en Windows: clic derecho > Propiedades > Desbloquear, ANTES de
+      descomprimir.
     - Puedes subirlo a virustotal.com para ver que dicen varios antivirus.
 
 Que toca en tu PC (nada mas)
-  - %LOCALAPPDATA%\RelojClaude\   los programas y 3 archivos con la direccion, la clave y la firma
-  - ~\.claude\settings.json       (y ~\.claude-*\ si existen) solo los avisos de este proyecto,
-                                  con copia de respaldo al lado
+  Carpeta del programa (los .py y 3 archivos con la direccion, la clave y la firma, solo legibles por ti):
+    Windows  %LOCALAPPDATA%\RelojClaude
+    Mac      ~/Library/Application Support/RelojClaude
+    Linux    ~/.local/share/RelojClaude
+  ~/.claude/settings.json (y ~/.claude-*/ si existen): solo los avisos de este proyecto,
+  con copia de respaldo al lado.
   No abre puertos hacia internet: el reloj habla con tu servidor y esta PC solo le manda el estado.
 
 La direccion del servidor, la clave y la firma NO vienen en este paquete: viajan cifradas desde el

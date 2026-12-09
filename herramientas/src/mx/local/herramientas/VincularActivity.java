@@ -89,7 +89,12 @@ public class VincularActivity extends Activity {
             byte[] cifra = new byte[32], mac = new byte[32];
             System.arraycopy(k, 0, cifra, 0, 32);
             System.arraycopy(k, 32, mac, 0, 32);
-            byte[] texto = new JSONObject().put("url", Config.BASE).put("clave", Config.CLAVE)
+            // cada PC lleva su propia clave (no la del reloj): asi se puede quitar sola desde Ajustes
+            byte[] claveBytes = new byte[16], idBytes = new byte[6];
+            azar.nextBytes(claveBytes);
+            azar.nextBytes(idBytes);
+            String clavePc = hex(claveBytes);
+            byte[] texto = new JSONObject().put("url", Config.BASE).put("clave", clavePc)
                     .put("firma", Config.FIRMA).toString().getBytes(StandardCharsets.UTF_8);
             byte[] cifrado = new byte[texto.length];
             for (int i = 0, bloque = 0; i < texto.length; bloque++) {
@@ -100,7 +105,10 @@ public class VincularActivity extends Activity {
                     c.toString().toCharArray(), "reloj-id".getBytes(StandardCharsets.UTF_8), VUELTAS_ID, 64)).getEncoded();
             JSONObject paquete = new JSONObject().put("id", hex(id))
                     .put("sal", hex(sal)).put("nonce", hex(nonce)).put("datos", hex(cifrado))
-                    .put("tag", hex(hmac(mac, unir(nonce, cifrado))));
+                    .put("tag", hex(hmac(mac, unir(nonce, cifrado))))
+                    .put("pc_id", hex(idBytes))
+                    .put("pc_hash", hex(java.security.MessageDigest.getInstance("SHA-256")
+                            .digest(clavePc.getBytes(StandardCharsets.UTF_8))));
             if (!Red.ofrecerVinculo(red, paquete)) throw new Exception("el servidor no lo acepto");
             codigo = c.substring(0, 4) + "-" + c.substring(4, 8) + "-" + c.substring(8);
             inicio = SystemClock.elapsedRealtime();

@@ -24,7 +24,7 @@ _historia = []  # (hora, pregunta, respuesta) de los ultimos minutos
 
 
 def orden(sistema=SISTEMA):
-    claude = shutil.which("claude") or str(Path.home() / ".local" / "bin" / "claude.exe")
+    claude = shutil.which("claude") or str(Path.home() / ".local" / "bin" / ("claude.exe" if os.name == "nt" else "claude"))
     return [claude, "-p", "--model", MODELO, "--tools", "", "--strict-mcp-config",
             "--disable-slash-commands", "--setting-sources", "", "--safe-mode",
             "--no-session-persistence", "--system-prompt", sistema]

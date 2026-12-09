@@ -81,6 +81,27 @@ final class Red {
         }
     }
 
+    /** PCs vinculadas y si la cuenta de Claude esta conectada en el servidor. */
+    static JSONObject pcs(Network red) throws Exception {
+        HttpURLConnection con = abrir(red, "/pcs", 10000);
+        try {
+            return leer(con);
+        } finally {
+            con.disconnect();
+        }
+    }
+
+    /** Quita una PC vinculada: su clave deja de servir. */
+    static boolean quitarPc(Network red, String id) throws Exception {
+        return mandar(red, "/pcs/quitar", new JSONObject().put("id", id).toString()
+                .getBytes(StandardCharsets.UTF_8)).optBoolean("ok");
+    }
+
+    /** Borra la llave de Claude del servidor. */
+    static boolean salirClaude(Network red) throws Exception {
+        return mandar(red, "/llave/salir", "{}".getBytes(StandardCharsets.UTF_8)).optBoolean("ok");
+    }
+
     /** Contesta si/no a un permiso de Claude Code. */
     static boolean responder(Network red, String id, String decision, String firma) throws Exception {
         return mandar(red, "/responder", new JSONObject().put("id", id).put("decision", decision)

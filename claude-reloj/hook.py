@@ -4,6 +4,7 @@ Uso: python hook.py trabajando|esperando|listo|fin
 No escribe nada en pantalla y nunca falla, para no estorbar a Claude Code.
 """
 import json
+import os
 import re
 import socket
 import subprocess
@@ -16,9 +17,13 @@ def encender_servidor(puerto):
         s.settimeout(0.2)
         if s.connect_ex(("127.0.0.1", puerto)) == 0:
             return
-    python = Path(sys.executable).with_name("pythonw.exe")
     opciones = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     close_fds=True, cwd=str(Path(__file__).parent))
+    if os.name != "nt":  # Mac y Linux: en su propia sesion, para que no muera con la terminal
+        subprocess.Popen([sys.executable, str(Path(__file__).with_name("servidor.py"))],
+                         start_new_session=True, **opciones)
+        return
+    python = Path(sys.executable).with_name("pythonw.exe")
     suelto = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
     orden = [str(python if python.exists() else sys.executable), str(Path(__file__).with_name("servidor.py"))]
     try:

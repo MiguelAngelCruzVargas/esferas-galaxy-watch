@@ -25,6 +25,23 @@ _LLAVE = re.compile(r"(sk-ant-oat[0-9]*-[A-Za-z0-9_\-]{20,})\s")
 _CODIGO = re.compile(r"[A-Za-z0-9_\-#.~=%+/]{10,300}")
 
 
+def conectada():
+    return DESTINO.exists()
+
+
+def salir():
+    """Borra la llave de Claude del servidor. Para volver a entrar hay que escanear el QR otra vez."""
+    with _candado:
+        _cerrar()
+        try:
+            DESTINO.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            return False
+    return True
+
+
 def limpiar(texto):
     return _ANSI.sub("", texto)
 

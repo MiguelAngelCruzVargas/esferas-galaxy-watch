@@ -53,8 +53,8 @@ public class ClaudeActivity extends Activity {
             @Override
             public boolean onTouchEvent(MotionEvent e) {
                 if (e.getAction() != MotionEvent.ACTION_UP) return true;
-                if (e.getY() < getHeight() * 0.22f) {  // tocar la mascota: vincular otra PC
-                    startActivity(new Intent(ClaudeActivity.this, VincularActivity.class));
+                if (e.getY() < getHeight() * 0.22f) {  // tocar la mascota o la rueda: ajustes
+                    startActivity(new Intent(ClaudeActivity.this, AjustesActivity.class));
                     return true;
                 }
                 if (e.getY() < getHeight() * 0.7f) return true;
@@ -128,6 +128,23 @@ public class ClaudeActivity extends Activity {
         reloj.postDelayed(vista::invalidate, 200);
     }
 
+    /** Rueda de ajustes: 8 dientes y un hueco. */
+    private void engrane(Canvas c, float x, float y) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setColor(Lienzo.GRIS);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(5);
+        c.drawCircle(x, y, 11, p);
+        p.setStrokeWidth(7);
+        p.setStrokeCap(Paint.Cap.ROUND);
+        for (int i = 0; i < 8; i++) {
+            c.save();
+            c.rotate(i * 45, x, y);
+            c.drawLine(x, y - 15, x, y - 19, p);
+            c.restore();
+        }
+    }
+
     /** Aro de 60 puntos: se llena segundo a segundo mientras trabaja y parpadea si te necesita. */
     private void aro(Canvas c, int color) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -171,6 +188,7 @@ public class ClaudeActivity extends Activity {
         Lienzo.mascota(c, -60, trabajando && tic % 2 == 0 ? -5 : 0, color, trabajando ? tic : 0, tic % 7 == 0);
         c.restore();
 
+        engrane(c, 336, 66);
         String titulo = esperando ? "Te necesita" : trabajando ? "Trabajando"
                 : estado.equals("listo") ? "Listo" : estado.isEmpty() ? "Conectando"
                 : estado.equals("sin wifi") ? "Sin internet" : "Sin conexión";

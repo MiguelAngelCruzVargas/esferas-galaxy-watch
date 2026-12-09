@@ -28,6 +28,7 @@ from avisos import avisar, cambios
 from chat import preguntar
 from frase import frase
 import llave
+import pcs
 import vincular
 from estado import PUERTO, aviso, exportar, hay_trabajo, importar, resumen
 from recordatorios import entender
@@ -40,6 +41,7 @@ DESTINO = Path(__file__).parent / "vps.txt"
 VIGIA = {"t": 0.0, "mira": 0.0, "turno": 0}  # ultima vez que el reloj esperaba avisos y cual es su conexion mas nueva
 PERMISO = {}            # a lo mucho una pregunta a la vez, solo en memoria
 candado_permiso = threading.Lock()
+RUTAS_PC = ("/sesiones", "/permiso", "/pc/hola", "/pc/baja")  # lo unico que puede hacer la clave propia de una PC
 
 
 def preguntar_permiso(datos):
@@ -88,11 +90,20 @@ def contexto():
 class Manejador(BaseHTTPRequestHandler):
     timeout = 10
 
+    pc = None   # la PC vinculada que hizo esta peticion, si uso su clave propia (solo en el VPS)
+
     def autorizado(self, *rutas):
         origen = ipaddress.ip_address(self.client_address[0])
+        ruta = urlsplit(self.path).path
+        if not (origen.is_private and ruta in rutas):
+            return False
         clave = self.headers.get("X-Clave", "")
-        return (origen.is_private and urlsplit(self.path).path in rutas
-                and hmac.compare_digest(clave.encode(), CLAVE.encode()))
+        if hmac.compare_digest(clave.encode(), CLAVE.encode()):
+            return True      # la del reloj: puede todo
+        if EN_VPS and ruta in RUTAS_PC:
+            self.pc = pcs.buscar(clave)
+            return self.pc is not None
+        return False
 
     def pagina(self):
         cuerpo = llave.PAGINA.encode("utf-8")
@@ -111,10 +122,13 @@ class Manejador(BaseHTTPRequestHandler):
         if EN_VPS and urlsplit(self.path).path == "/llave" and ipaddress.ip_address(self.client_address[0]).is_private:
             self.pagina()  # solo la pagina; todo lo que hace algo exige la clave
             return
-        if not self.autorizado("/estado", "/esperar", "/cara", *(("/vincular/estado",) if EN_VPS else ())):
+        if not self.autorizado("/estado", "/esperar", "/cara", *(("/vincular/estado", "/pcs") if EN_VPS else ())):
             self.send_error(404)
             return
         partes = urlsplit(self.path)
+        if partes.path == "/pcs":
+            self.responder({"pcs": pcs.lista(), "claude": llave.conectada()})
+            return
         if partes.path == "/vincular/estado":
             self.responder({"reclamada": vincular.reclamada()})
             return
@@ -163,7 +177,7 @@ class Manejador(BaseHTTPRequestHandler):
         if (EN_VPS and ruta == "/vincular/reclamar" and largo.isdigit() and 0 < int(largo) <= 1000
                 and ipaddress.ip_address(self.client_address[0]).is_private):
             try:  # la PC nueva aun no tiene clave: la protegen el codigo, los 5 minutos y el tope de intentos
-                paquete = vincular.reclamar(json.loads(self.rfile.read(int(largo)))["id"])
+                paquete = vincular.reclamar(json.loads(self.rfile.read(int(largo)))["id"], pcs.registrar)
             except (ValueError, KeyError, TypeError):
                 self.send_error(400)
                 return
@@ -174,7 +188,8 @@ class Manejador(BaseHTTPRequestHandler):
             return
         rutas = ("/preguntar", "/voz")
         if EN_VPS:
-            rutas += ("/sesiones", "/permiso", "/responder", "/llave/iniciar", "/llave/codigo", "/vincular/ofrecer")
+            rutas += ("/sesiones", "/permiso", "/responder", "/llave/iniciar", "/llave/codigo", "/vincular/ofrecer",
+                      "/pc/hola", "/pc/baja", "/pcs/quitar", "/llave/salir")
         if not (self.autorizado(*rutas) and largo.isdigit() and 0 < int(largo) <= maximo):
             self.send_error(404)
             return
@@ -188,6 +203,27 @@ class Manejador(BaseHTTPRequestHandler):
                 self.send_error(400)
                 return
             self.responder({"ok": True})
+            return
+        if ruta == "/pc/hola":      # la PC recien vinculada dice como se llama (y prueba que su clave sirve)
+            try:
+                nombre = json.loads(cuerpo).get("nombre", "")
+            except (ValueError, AttributeError):
+                nombre = ""
+            if self.pc:
+                pcs.nombrar(self.pc["id"], nombre)
+            self.responder({"ok": True})
+            return
+        if ruta == "/pc/baja":      # la PC se desinstala y avisa
+            self.responder({"ok": bool(self.pc) and pcs.quitar(self.pc["id"])})
+            return
+        if ruta == "/pcs/quitar":   # desde el reloj
+            try:
+                self.responder({"ok": pcs.quitar(json.loads(cuerpo)["id"])})
+            except (ValueError, KeyError, TypeError):
+                self.send_error(400)
+            return
+        if ruta == "/llave/salir":  # desde el reloj: cerrar la sesion de Claude del servidor
+            self.responder({"ok": llave.salir()})
             return
         if ruta == "/vincular/ofrecer":
             try:
