@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from xml.dom import minidom
 
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 RAIZ = Path(__file__).parent
@@ -40,6 +41,8 @@ def quieto(x, y, w, h, recurso):
 POCA = "([BATTERY_PERCENT] < 20 && ![BATTERY_CHARGING_STATUS])"
 CARGANDO = "[BATTERY_CHARGING_STATUS]"
 AVISOS = "([UNREAD_NOTIFICATION_COUNT] > 0)"
+# de noche y quieto: pasadas las 11, o de madrugada sin haber caminado ni tener el pulso alto
+NOCHE = ("(([HOUR_0_23] >= 23 || ([HOUR_0_23] < 7 && [STEP_COUNT] < 150)) && [HEART_RATE] < 130)")
 
 
 def segun(casos, defecto):
@@ -49,10 +52,12 @@ def segun(casos, defecto):
     return f'<Condition><Expressions>{expresiones}</Expressions>{comparar}<Default>{defecto}</Default></Condition>'
 
 
-def escenas_xml(w, h, rutinas, avisos, triste, carga=None):
+def escenas_xml(w, h, rutinas, avisos, triste, carga=None, noche=None):
     """Triste sin pila (quieto), cargando, con avisos, o una rutina distinta cada 20 segundos."""
     turno = f"(([MINUTE] * 3 + floor([SECOND] / 20)) % {len(rutinas)})"
     casos = [(POCA, quieto(0, 0, w, h, triste))]
+    if noche:
+        casos.append((NOCHE, animado(0, 0, w, h, noche)))
     if carga:
         casos.append((CARGANDO, animado(0, 0, w, h, carga)))
     # el sobre se turna con las rutinas: 10 s y 10 s
@@ -160,35 +165,6 @@ def escena_claude(res, fuente):
         tono = CORAL if i % 3 == 0 else (140, 135, 125)
         simbolos.append((x, 100, orden / 4 + (0.12 if lado > 0 else 0), ch, tono))
     guardar([mascota(n / 15, simbolos, letra) for n in range(120)], res / "mascota.webp", 67)
-
-
-def estados_claude(res, fuente):
-    """'Pensando…' como en la terminal: asterisco girando y un brillo que recorre las letras."""
-    letra = ImageFont.truetype(str(fuente), 28 * S)
-    for i, palabra in enumerate(PALABRAS):
-        ancho = letra.getlength(palabra) / S
-        x0 = (300 - ancho - 30) / 2
-        mascara = Image.new("L", (300 * S, 38 * S), 0)
-        ImageDraw.Draw(mascara).text(((x0 + 30) * S, 19 * S), palabra, font=letra, fill=255, anchor="lm")
-        cuadros = []
-        for n in range(24):
-            t = n / 24
-            img = Image.new("RGBA", mascara.size, CORAL + (0,))
-            brillo = Image.new("L", mascara.size, 0)
-            centro = (x0 + 10 + (ancho + 60) * t) * S
-            ImageDraw.Draw(brillo).rectangle((centro - 16 * S, 0, centro + 16 * S, 38 * S), fill=255)
-            brillo = brillo.filter(ImageFilter.GaussianBlur(10 * S))
-            color = Image.composite(Image.new("RGB", mascara.size, (255, 232, 214)),
-                                    Image.new("RGB", mascara.size, CORAL), brillo).convert("RGBA")
-            color.putalpha(mascara)
-            img.alpha_composite(color)
-            radio = 6 + 3.5 * abs(math.sin(math.pi * t * 2))
-            asterisco(ImageDraw.Draw(img), x0 + 12, 19, radio, math.pi * t, CORAL + (255,), 2.6)
-            cuadros.append(img.resize((300, 38), Image.LANCZOS))
-        guardar(cuadros, res / f"estado{i}.webp", 75)
-
-
-PALABRAS = ("Pensando…", "Compilando…", "Creando…", "Depurando…", "Cavilando…", "Cafeinando…")
 
 
 def bicho(d, cx=150, suelo=PISO, sy=1.0, izq=0.0, der=0.0, ojos="normal", mira=0, color=CORAL, patas=(0, 0, 0, 0)):
@@ -345,19 +321,354 @@ def triste(letra):
     return listo(img)
 
 
+def duerme(t, letra):
+    """De noche y sin movimiento: duerme; a ratos entreabre un ojo, bosteza y se vuelve a dormir."""
+    img, d = lienzo()
+    respira = math.sin(2 * math.pi * t / 3)
+    bosteza = tramo(t, 8.4, 9.0) * (1 - tramo(t, 10.0, 10.8))
+    sy = 0.9 + 0.035 * respira + 0.1 * bosteza
+    bicho(d, sy=sy, izq=-9 + 30 * bosteza, der=-9 + 30 * bosteza, ojos="cerrado", color=(190, 105, 77))
+    if 6.8 < t < 8.2:  # asoma un ojo
+        abre = tramo(t, 6.8, 7.2) * (1 - tramo(t, 7.8, 8.2))
+        caja_(d, 166, PISO - (53 + 8 * abre) * sy, 174, PISO - 50 * sy + 3 * abre, NEGRO)
+    if bosteza > 0.15:
+        r = 7 * bosteza
+        d.ellipse(((150 - r) * S, (PISO - 36 * sy - r) * S, (150 + r) * S, (PISO - 36 * sy + r * 1.3) * S), fill=NEGRO)
+    # gorro de dormir
+    cima = PISO - 72 * sy
+    vaiven = 3 * respira
+    d.polygon([(120 * S, (cima + 3) * S), (176 * S, (cima + 3) * S), (186 * S, (cima - 16) * S),
+               ((202 + vaiven) * S, (cima - 4) * S), (170 * S, (cima - 22) * S), (140 * S, (cima - 14) * S)],
+              fill=(92, 118, 190, 255))
+    caja_(d, 116, cima - 1, 180, cima + 7, (205, 214, 240, 255), 4)
+    px, py = 203 + vaiven, cima - 2
+    d.ellipse(((px - 6) * S, (py - 6) * S, (px + 6) * S, (py + 6) * S), fill=(205, 214, 240, 255))
+    # luna y zzz (solo mientras duerme)
+    d.ellipse((60 * S, 22 * S, 84 * S, 46 * S), fill=(232, 224, 190, 210))
+    d.ellipse((68 * S, 17 * S, 92 * S, 41 * S), fill=(0, 0, 0, 0))
+    if t < 6.5 or t > 11:
+        for k in range(3):
+            edad = (t / 3 + k / 3) % 1.0
+            d.text(((200 + 34 * edad + 3 * math.sin(edad * 6)) * S, (60 - 44 * edad) * S), "z", font=letra,
+                   anchor="mm", fill=(175, 196, 255, int(255 * math.sin(math.pi * edad))))
+    return listo(img)
+
+
+def redondo(d, x, y, r, color):
+    d.ellipse(((x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S), fill=color)
+
+
+def forma(d, puntos, color):
+    d.polygon([(x * S, y * S) for x, y in puntos], fill=color)
+
+
+def gota(d, x, y, color=(143, 182, 229, 255)):
+    forma(d, ((x, y - 7), (x - 4, y + 1), (x + 4, y + 1)), color)
+    redondo(d, x, y + 1, 4, color)
+
+
+def come(t, letra):
+    """Hora de comer: le da mordidas a su taco."""
+    img, d = lienzo()
+    muerde = (t % 1.0) < 0.5
+    bicho(d, sy=1 - (0.04 if muerde else 0), der=14 if muerde else 6, izq=-4, ojos="feliz" if muerde else "normal",
+          mira=0 if muerde else 5)
+    x, y = (186, 66) if muerde else (200, 72)
+    for k, (dx, color) in enumerate(((-14, (90, 170, 80)), (-4, (225, 80, 60)), (6, (90, 170, 80)), (14, (225, 80, 60)))):
+        redondo(d, x + dx, y - 9 - (k % 2) * 3, 7, color + (255,))
+    d.pieslice(((x - 24) * S, (y - 20) * S, (x + 24) * S, (y + 20) * S), 0, 180, fill=(238, 188, 80, 255))
+    d.rectangle(((x - 24) * S, (y - 8) * S, (x + 24) * S, y * S), fill=(238, 188, 80, 255))
+    if int(t) % 4 >= 2:  # ya lleva una mordida
+        redondo(d, x - 24, y - 4, 9, (0, 0, 0, 0))
+    for k in range(4):
+        edad = (t + k / 4) % 1.0
+        redondo(d, 128 - 26 * edad - k * 3, 62 + 30 * edad, 1.8, (238, 188, 80, int(255 * (1 - edad))))
+    return listo(img)
+
+
+def juega(t, letra):
+    """Rato libre: con su control, concentrado, y de pronto gana."""
+    img, d = lienzo()
+    gana = t > 3.0
+    temblor = 0 if gana else int(t * 10) % 2
+    bicho(d, cx=150 + (0 if gana else 3 * math.sin(2 * math.pi * t)), suelo=PISO - (8 * abs(math.sin(2 * math.pi * t)) if gana else 0),
+          izq=14 if gana else -10 + temblor * 3, der=14 if gana else -7 - temblor * 3,
+          ojos="feliz" if gana else "normal", mira=0 if gana else int(5 * math.sin(2 * math.pi * t / 1.5)))
+    y = 66 if gana else 78
+    caja_(d, 118, y - 10, 182, y + 12, (96, 100, 116, 255), 10)
+    caja_(d, 128, y - 1, 142, y + 3, (225, 228, 236, 255))
+    caja_(d, 133, y - 6, 137, y + 8, (225, 228, 236, 255))
+    redondo(d, 163, y + 3, 4, (255, 90, 90, 255) if temblor else (160, 60, 60, 255))
+    redondo(d, 173, y - 3, 4, (120, 220, 140, 255) if not temblor else (60, 140, 80, 255))
+    if gana:
+        d.text((226 * S, (30 - 8 * (t - 3)) * S), "+100", font=letra, anchor="mm", fill=(255, 214, 70, 255))
+        d.text((74 * S, (40 - 8 * (t - 3)) * S), "¡gg!", font=letra, anchor="mm", fill=(155, 196, 138, 255))
+    return listo(img)
+
+
+def corre(t, letra):
+    """Pulso alto: corriendo y sudando."""
+    img, d = lienzo()
+    a = math.sin(4 * math.pi * t)
+    bicho(d, cx=154, suelo=PISO - 5 * abs(a), izq=14 * a, der=-14 * a, mira=7,
+          patas=(10 * max(0, a), 10 * max(0, -a), 10 * max(0, a), 10 * max(0, -a)))
+    d.rectangle((113 * S, (30 - 5 * abs(a)) * S, 195 * S, (37 - 5 * abs(a)) * S), fill=(240, 238, 230, 255))  # banda
+    for k in range(3):
+        edad = (t * 2 + k / 3) % 1.0
+        d.line(((88 - 50 * edad) * S, (42 + k * 18) * S, (106 - 50 * edad) * S, (42 + k * 18) * S),
+               fill=(200, 196, 190, int(220 * (1 - edad))), width=3 * S)
+        gota(d, 206 + 24 * edad, 30 + 14 * edad + k * 6, (143, 182, 229, int(255 * (1 - edad))))
+    return listo(img)
+
+
+def paraguas(t, letra):
+    """Llueve: se tapa con su paraguas."""
+    img, d = lienzo()
+    for k in range(14):
+        edad = (t * 1.5 + k * 0.137) % 1.0
+        x = 62 + (k * 53) % 178
+        if 108 < x < 212 and edad > 0.1:
+            continue  # bajo el paraguas no llueve
+        d.line((x * S, (104 * edad - 8) * S, (x - 3) * S, (104 * edad) * S), fill=(143, 182, 229, 230), width=2 * S)
+    vaiven = 2 * math.sin(2 * math.pi * t)
+    bicho(d, cx=150 + vaiven, sy=0.84, der=14, izq=-8, mira=int(3 * math.sin(math.pi * t)))
+    d.line(((198 + vaiven) * S, 20 * S, (198 + vaiven) * S, 58 * S), fill=(200, 196, 190, 255), width=3 * S)
+    techo = Image.new("RGBA", img.size, (0, 0, 0, 0))  # aparte: los huecos no deben borrar la cabeza
+    t_ = ImageDraw.Draw(techo)
+    t_.pieslice(((104 + vaiven) * S, 3 * S, (220 + vaiven) * S, 49 * S), 180, 360, fill=(92, 118, 190, 255))
+    for k in range(4):
+        redondo(t_, 118.5 + 29 * k + vaiven, 30, 11, (0, 0, 0, 0))
+    img.alpha_composite(techo)
+    return listo(img)
+
+
+def calor(t, letra):
+    """Mucho calor: lentes oscuros y sudando bajo el sol."""
+    img, d = lienzo()
+    respira = math.sin(2 * math.pi * t / 2)
+    bicho(d, sy=0.92 + 0.03 * respira, der=-10 + 16 * max(0, math.sin(4 * math.pi * t)), izq=-12)
+    y = PISO - 54 * (0.92 + 0.03 * respira)
+    for x in (115, 155):
+        caja_(d, x, y - 9, x + 24, y + 9, (30, 32, 40, 255), 5)
+        d.line(((x + 5) * S, (y + 4) * S, (x + 12) * S, (y - 4) * S), fill=(140, 200, 255, 255), width=3 * S)
+    d.line((139 * S, (y - 5) * S, 155 * S, (y - 5) * S), fill=(30, 32, 40, 255), width=3 * S)
+    for k in range(8):
+        a = k * math.pi / 4 + t / 2
+        d.line(((240 + 16 * math.cos(a)) * S, (28 + 16 * math.sin(a)) * S, (240 + 23 * math.cos(a)) * S,
+                (28 + 23 * math.sin(a)) * S), fill=(255, 196, 60, 255), width=3 * S)
+    redondo(d, 240, 28, 12, (255, 214, 70, 255))
+    edad = (t / 1.5) % 1.0
+    gota(d, 104, 38 + 36 * edad, (143, 182, 229, int(255 * (1 - edad))))
+    return listo(img)
+
+
+def frio(t, letra):
+    """Hace frio: bufanda, tiritando y cae nieve."""
+    img, d = lienzo()
+    tirita = 2 * math.sin(2 * math.pi * t * 7) if (t % 2) < 1.2 else 0
+    bicho(d, cx=150 + tirita, sy=0.93, izq=-12, der=-12, mira=0)
+    caja_(d, 108 + tirita, 58, 192 + tirita, 70, (200, 60, 70, 255), 4)
+    caja_(d, 168 + tirita, 66, 182 + tirita, 90, (200, 60, 70, 255), 3)
+    caja_(d, 168 + tirita, 76, 182 + tirita, 80, (240, 238, 230, 255))
+    for k in range(9):
+        edad = (t / 4 + k / 9) % 1.0
+        redondo(d, 58 + (k * 47) % 186 + 5 * math.sin(edad * 9 + k), 100 * edad, 2.5, (230, 240, 255, 220))
+    return listo(img)
+
+
+def meta(t, letra):
+    """Cumplio los pasos: levanta el trofeo entre confeti."""
+    img, d = lienzo()
+    salto = 8 * abs(math.sin(2 * math.pi * t))
+    bicho(d, cx=140, suelo=PISO - salto, der=24, izq=salto * 2, ojos="feliz")
+    x, y = 212, 34 - salto
+    oro = (255, 205, 60, 255)
+    d.pieslice(((x - 17) * S, (y - 30) * S, (x + 17) * S, (y + 8) * S), 0, 180, fill=oro)
+    for lado in (-1, 1):
+        d.arc(((x + lado * 17 - 8) * S, (y - 11) * S, (x + lado * 17 + 8) * S, (y + 1) * S), 0, 360, fill=oro, width=3 * S)
+    caja_(d, x - 3, y + 6, x + 3, y + 15, oro)
+    caja_(d, x - 11, y + 13, x + 11, y + 19, oro, 2)
+    for k in range(16):
+        edad = (t / 2 + k * 0.0625) % 1.0
+        px = 58 + (k * 67) % 190
+        color = ((255, 120, 100), (143, 182, 229), (155, 196, 138), (255, 214, 70))[k % 4]
+        caja_(d, px + 4 * math.sin(edad * 9 + k), 100 * edad, px + 5 + 4 * math.sin(edad * 9 + k), 100 * edad + 5,
+              color + (255,))
+    return listo(img)
+
+
+def hambre(t, letra):
+    """Falta poco para comer: se agarra la panza y piensa en su taco."""
+    img, d = lienzo()
+    gruñe = 2 * math.sin(2 * math.pi * t * 9) if (t % 2) < 0.6 else 0
+    bicho(d, cx=132 + gruñe, sy=0.94, izq=-12, der=-12, mira=7 if (t % 4) > 1.2 else 0)
+    for x, y, r in ((190, 52, 4), (200, 40, 6)):
+        redondo(d, x, y, r, (240, 238, 230, 255))
+    caja_(d, 208, 6, 266, 46, (240, 238, 230, 255), 18)
+    for dx, color in ((-10, (90, 170, 80)), (0, (225, 80, 60)), (10, (90, 170, 80))):
+        redondo(d, 237 + dx, 24, 6, color + (255,))
+    d.pieslice((219 * S, 10 * S, 255 * S, 40 * S), 0, 180, fill=(238, 188, 80, 255))
+    for k in range(3):
+        if gruñe:
+            d.arc(((88 - 8 * k) * S, 56 * S, (100 - 8 * k) * S, 80 * S), 90, 270, fill=(200, 196, 190, 200), width=2 * S)
+    return listo(img)
+
+
+def reloj(t, letra):
+    """Ya casi sale: no deja de ver el reloj y golpea el piso con la pata."""
+    img, d = lienzo()
+    pata = 7 * max(0.0, math.sin(2 * math.pi * t * 3))
+    bicho(d, cx=134, izq=-4, der=-4, mira=8 if (t % 3) < 2.2 else 0, patas=(0, 0, 0, pata))
+    redondo(d, 230, 40, 30, (240, 238, 230, 255))
+    redondo(d, 230, 40, 25, (40, 42, 50, 255))
+    for k in range(12):
+        a = k * math.pi / 6
+        redondo(d, 230 + 20 * math.cos(a), 40 + 20 * math.sin(a), 1.4, (200, 196, 190, 255))
+    for largo, vuelta, grosor, color in ((13, t / 3, 4, (240, 238, 230, 255)), (20, t, 2.5, (217, 119, 87, 255))):
+        a = 2 * math.pi * vuelta - math.pi / 2
+        d.line((230 * S, 40 * S, (230 + largo * math.cos(a)) * S, (40 + largo * math.sin(a)) * S), fill=color,
+               width=int(grosor * S))
+    return listo(img)
+
+
+def bosteza(t, letra):
+    """Ya le dio sueno: cabecea, bosteza y se talla un ojo."""
+    img, d = lienzo()
+    boca = tramo(t, 0.6, 1.2) * (1 - tramo(t, 2.2, 2.8))
+    cabeceo = tramo(t, 3.6, 4.8) * (1 - tramo(t, 4.8, 5.0))
+    talla = 1 if 2.8 < t < 3.8 else 0
+    sy = 0.92 + 0.12 * boca - 0.1 * cabeceo
+    bicho(d, sy=sy, izq=-10 + 28 * boca, der=-10 + 28 * boca + talla * (22 + 4 * math.sin(2 * math.pi * t * 5)),
+          ojos="cerrado" if boca > 0.3 or cabeceo > 0.4 or talla else "normal")
+    if boca > 0.15:
+        r = 8 * boca
+        d.ellipse(((150 - r) * S, (PISO - 36 * sy - r) * S, (150 + r) * S, (PISO - 36 * sy + r * 1.3) * S), fill=NEGRO)
+    d.ellipse((60 * S, 18 * S, 82 * S, 40 * S), fill=(232, 224, 190, 220))
+    d.ellipse((67 * S, 13 * S, 89 * S, 35 * S), fill=(0, 0, 0, 0))
+    return listo(img)
+
+
+def al_tocar(img_):
+    """Las reacciones llevan el fondo de la caratula para tapar la accion de abajo."""
+    fondo = Image.new("RGBA", img_.size, NEGRO_FONDO + (255,))
+    fondo.alpha_composite(img_)
+    return fondo.convert("RGB")
+
+
+NEGRO_FONDO = (20, 20, 19)
+
+
+def corazon(d, x, y, r, color):
+    redondo(d, x - r * 0.5, y, r * 0.62, color)
+    redondo(d, x + r * 0.5, y, r * 0.62, color)
+    forma(d, ((x - r * 1.07, y + r * 0.22), (x + r * 1.07, y + r * 0.22), (x, y + r * 1.4)), color)
+
+
+def hola(t, letra):
+    """Lo tocaste despierto: brinca, saluda y suelta corazones."""
+    img, d = lienzo()
+    salto = 14 * abs(math.sin(math.pi * t * 1.6)) if t < 1.25 else 0
+    bicho(d, suelo=PISO - salto, der=24 + 8 * math.sin(2 * math.pi * t * 4), izq=salto, ojos="feliz")
+    for k in range(5):
+        edad = t / 2.2 - k * 0.1
+        if 0 < edad < 1:
+            corazon(d, (86, 214, 70, 232, 100)[k], 80 - 66 * edad, 5 + 3 * edad,
+                    (255, 107, 129, int(255 * math.sin(math.pi * edad))))
+    if t > 0.5:
+        d.text((228 * S, 26 * S), "¡hola!", font=letra, anchor="mm", fill=(240, 238, 230, 255))
+    return al_tocar(listo(img))
+
+
+def despierta(t, letra):
+    """Lo tocaste dormido: abre los ojos de golpe, mira a los lados y se vuelve a dormir."""
+    img, d = lienzo()
+    dormido = t > 2.2
+    brinco = 12 * math.sin(math.pi * t / 0.35) if t < 0.35 else 0
+    bicho(d, suelo=PISO - brinco, sy=0.9 if dormido else 1.02, izq=-9 if dormido else 8 * (t < 0.6),
+          der=-9 if dormido else 8 * (t < 0.6), ojos="cerrado" if dormido else "normal",
+          mira=-8 if 0.7 < t < 1.3 else (8 if 1.3 < t < 1.9 else 0), color=(190, 105, 77) if dormido else CORAL)
+    if t < 0.7:
+        d.text((214 * S, 24 * S), "!", font=letra, anchor="mm", fill=(255, 214, 70, 255))
+    elif not dormido:
+        d.text((222 * S, 24 * S), "¿eh?", font=letra, anchor="mm", fill=(240, 238, 230, 255))
+    else:
+        d.text((214 * S, (34 - 20 * (t - 2.2)) * S), "z", font=letra, anchor="mm", fill=(175, 196, 255, 255))
+    return al_tocar(listo(img))
+
+
 def rutinas_claude(res, fuente):
+    # pocos cuadros por segundo: dormido gasta menos
+    chica = ImageFont.truetype(str(fuente), 17 * S)
+    guardar([duerme(n / 8, chica) for n in range(96)], res / "duerme.webp", 125)
     letra = ImageFont.truetype(str(fuente), 13 * S)
     for nombre, hacer, segundos in (("teclea", teclea, 4), ("baila", baila, 2), ("cafe", cafe, 4),
-                                    ("mensaje", mensaje, 2), ("carga", carga, 3)):
+                                    ("mensaje", mensaje, 2), ("carga", carga, 3),
+                                    ("come", come, 4), ("juega", juega, 4), ("corre", corre, 2),
+                                    ("paraguas", paraguas, 2), ("calor", calor, 3), ("frio", frio, 4), ("meta", meta, 2),
+                                    ("hambre", hambre, 4), ("reloj", reloj, 3), ("bosteza", bosteza, 5)):
         guardar([hacer(n / 15, letra) for n in range(segundos * 15)], res / f"{nombre}.webp", 67)
     triste(letra).save(res / "triste.png")
+    grande = ImageFont.truetype(str(fuente), 19 * S)
+    for nombre, hacer, segundos in (("hola", hola, 2.4), ("despierta", despierta, 3.2)):
+        cuadros = [hacer(n / 15, grande) for n in range(int(segundos * 15))]
+        cuadros[0].save(res / f"{nombre}.webp", save_all=True, append_images=cuadros[1:], duration=67, loop=1,
+                        quality=90, method=4)
+
+
+# ---- Que hace la mascota y por que: manda la primera condicion que se cumpla
+_H, _S, _DIA = "[HOUR_0_23]", "[SECOND]", "[DAY_OF_WEEK]"  # DIA: 1 domingo ... 7 sabado
+LLUEVE = ("([WEATHER.IS_AVAILABLE] && ([WEATHER.CONDITION] == 4 || [WEATHER.CONDITION] == 6 || "
+          "[WEATHER.CONDITION] == 9 || [WEATHER.CONDITION] == 12))")
+HABIL = f"({_DIA} >= 2 && {_DIA} <= 6)"
+
+_PASOS, _MIN, _TEMP = "[STEP_COUNT]", "[MINUTE]", "[WEATHER.TEMPERATURE]"
+
+CEREBRO = (
+    # (condicion, animacion, frases): una frase es texto, o (texto con %d, dato)
+    (NOCHE, "duerme", ["// zzz… shhh", "// soñando código"]),
+    (CARGANDO, "carga", ["// llenando pila", ("// voy en %d de 100", "[BATTERY_PERCENT]")]),
+    ("[HEART_RATE] >= 135", "corre", ["// ¡dale, dale!", ("// %d latidos", "[HEART_RATE]")]),
+    (f"([STEP_COUNT] >= 8000 && {_S} < 20)", "meta", ["// ¡meta cumplida!", ("// ¡%d pasos!", _PASOS)]),
+    (LLUEVE, "paraguas", ["// está lloviendo", "// no te mojes"]),
+    (f"([WEATHER.IS_AVAILABLE] && {_TEMP} >= 30 && {_S} >= 20 && {_S} < 40)", "calor",
+     [("// %d° ¡qué calor!", _TEMP)]),
+    (f"([WEATHER.IS_AVAILABLE] && {_TEMP} <= 10 && {_S} >= 20 && {_S} < 40)", "frio",
+     [("// %d°, abrígate", _TEMP)]),
+    (f"({_H} >= 12 && {_H} < 21 && [STEP_COUNT] < 1500 && {_S} >= 45)", "mascota",
+     ["// ¿caminamos?", ("// solo %d pasos", _PASOS)]),
+    (f"{_H} < 5", "teclea", ["// ¿desvelado?", "// ya duérmete"]),
+    (f"{_H} < 10", "cafe", ["// café y arrancamos", "// buenos días"]),
+    (f"({_H} == 13 && {_MIN} >= 30)", "hambre", [("// comida en %d min", f"60 - {_MIN}"), "// ya hace hambre"]),
+    (f"({_H} == 14 || {_H} == 15)", "come", ["// hora de comer", "// provecho"]),
+    (f"({HABIL} && {_H} == 17 && {_MIN} >= 30)", "reloj", [("// salimos en %d min", f"60 - {_MIN}"), "// ya casi…"]),
+    (f"({HABIL} && {_H} < 18)", "teclea", ["// chambeando", ("// salimos en %d h", f"18 - {_H}")]),
+    (f"({_DIA} == 6 && {_H} >= 18)", "baila", ["// ¡es viernes!", "// ¡por fin!"]),
+    (f"{_H} == 22", "bosteza", ["// ya me dio sueño", "// ¿nos dormimos?"]),
+    (f"{HABIL}", "juega", ["// ya salimos", "// una partidita"]),
+)
+POR_DEFECTO = ("juega", ["// finde: a jugar", "// sin pendientes"])
+
+
+def tocar(w, h, recurso):
+    return (f'<PartAnimatedImage x="0" y="0" width="{w}" height="{h}" name="toque_{recurso}">'
+            '<AnimationController play="TAP" beforePlaying="HIDE" afterPlaying="HIDE" />'
+            f'<AnimatedImage resource="{recurso}" format="WEBP" /></PartAnimatedImage>')
 
 
 def mascota_xml():
+    w, h = 300, 106
+    casos = [(POCA, quieto(0, 0, w, h, "triste")),
+             # dormido no lo despiertan los avisos; despierto, el sobre se turna: 10 s y 10 s
+             (NOCHE, animado(0, 0, w, h, "duerme")),
+             (f"{AVISOS} && (floor([SECOND] / 10) % 2) == 0", animado(0, 0, w, h, "mensaje"))]
+    casos += [(c, animado(0, 0, w, h, a)) for c, a, _ in CEREBRO[1:]]
+    # nombres unicos: con dos "p_teclea" el reloj confundia las ramas y ponia otra animacion
+    casos = [(c, x.replace('name="p_', f'name="p{i}_')) for i, (c, x) in enumerate(casos)]
     return ('<Group x="75" y="24" width="300" height="106" name="mascota">\n'
             '            <Variant mode="AMBIENT" target="alpha" value="0" />\n            '
-            + escenas_xml(300, 106, ["mascota", "teclea", "baila", "cafe"], "mensaje", "triste", "carga")
-            + '\n        </Group>')
+            + segun(casos, animado(0, 0, w, h, POR_DEFECTO[0]))
+            # al tocarlo reacciona segun como este
+            + segun([(NOCHE, tocar(w, h, "despierta"))], tocar(w, h, "hola")) + '\n        </Group>')
 
 
 def texto_xml(w, h, contenido, color, tam, fuente="jbmono", extra=""):
@@ -373,23 +684,50 @@ def linea_xml(x, y, w, h, normal, tam, fuente):
     """El renglon de la fecha: avisa poca pila o cuantos avisos tienes."""
     cuantos = '<Template>%d avisos nuevos<Parameter expression="[UNREAD_NOTIFICATION_COUNT]" /></Template>'
     avisos = (f'<Group x="0" y="0" width="{w}" height="{h}" name="conAvisos">'
-              + texto_xml(w, h, cuantos, "#FFC857", tam, fuente, alfa("([SECOND] % 6) < 3 ? 255 : 0"))
+              + segun([("[UNREAD_NOTIFICATION_COUNT] == 1",
+                        texto_xml(w, h, "1 aviso nuevo", "#FFC857", tam, fuente, alfa("([SECOND] % 6) < 3 ? 255 : 0")))],
+                      texto_xml(w, h, cuantos, "#FFC857", tam, fuente, alfa("([SECOND] % 6) < 3 ? 255 : 0")))
               + f'<Group x="0" y="0" width="{w}" height="{h}" name="sinTurno">'
               + alfa("([SECOND] % 6) < 3 ? 0 : 255") + normal + "</Group></Group>")
     contenido = segun([(POCA, texto_xml(w, h, "poca pila… cárgame", "#FF5252", tam, fuente)), (AVISOS, avisos)], normal)
     return f'<Group x="{x}" y="{y}" width="{w}" height="{h}" name="linea">{contenido}</Group>'
 
 
+def ranura_xml():
+    """El renglon que manda la app (frase de la PC o recordatorio). Sin dato no dibuja nada."""
+    app = "mx.local.herramientas/mx.local.herramientas.FraseService"
+    # cede su lugar a la fecha unos segundos, y al aviso de poca pila o de notificaciones
+    visible = (f"{POCA} || ([SECOND] % 10) < 4 || ({AVISOS} && ([SECOND] % 6) < 3) ? 0 : 255")
+    texto = ('<Template>%s<Parameter expression="[COMPLICATION.TEXT]" /></Template>')
+    return ('<ComplicationSlot x="45" y="248" width="360" height="38" slotId="0" displayName="frase" '
+            'supportedTypes="LONG_TEXT EMPTY" isCustomizable="TRUE">'
+            f'<DefaultProviderPolicy primaryProvider="{app}" primaryProviderType="LONG_TEXT" '
+            'defaultSystemProvider="EMPTY" defaultSystemProviderType="EMPTY" />'
+            '<BoundingBox x="0" y="0" width="360" height="38" />'
+            '<Complication type="LONG_TEXT"><Group x="0" y="0" width="360" height="38" name="dePC">'
+            '<Variant mode="AMBIENT" target="alpha" value="0" />' + alfa(visible)
+            + '<PartDraw x="0" y="0" width="360" height="38"><Rectangle x="0" y="0" width="360" height="38">'
+            '<Fill color="#141413" /></Rectangle></PartDraw>'
+            + texto_xml(360, 38, texto, "#F0C9A8", 26, "jbmono")
+            + '</Group></Complication></ComplicationSlot>')
+
+
 def linea_claude():
+    """La fecha, turnandose con el motivo de lo que esta haciendo la mascota."""
     fecha = ('<Template>// %s %s %s<Parameter expression="[DAY_OF_WEEK_S]" />'
              '<Parameter expression="[DAY]" /><Parameter expression="[MONTH_S]" /></Template>')
-    normal = texto_xml(360, 38, fecha, "#8C877D", 28, "jbmono", alfa("([SECOND] % 10) < 7 ? 255 : 0"))
-    for i in range(len(PALABRAS)):
-        turno = f"(([SECOND] % 10) >= 7 && ((floor([SECOND] / 10) + [MINUTE]) % {len(PALABRAS)}) == {i}) ? 255 : 0"
-        normal += (f'<Group x="30" y="0" width="300" height="38" name="estado{i}">{alfa(turno)}'
-                   f'{animado(0, 0, 300, 38, f"estado{i}")}</Group>')
-    normal = f'<Group x="0" y="0" width="360" height="38" name="normal">{normal}</Group>'
-    return linea_xml(45, 248, 360, 38, normal, 27, "jbmono")
+
+    def renglon(i, frases):
+        partes = texto_xml(360, 38, fecha, "#8C877D", 28, "jbmono", alfa("([SECOND] % 10) < 4 ? 255 : 0"))
+        for k, frase in enumerate(frases):
+            if isinstance(frase, tuple):
+                frase = f'<Template>{frase[0]}<Parameter expression="{frase[1]}" /></Template>'
+            visible = f"(([SECOND] % 10) >= 4 && (floor([SECOND] / 10) % {len(frases)}) == {k}) ? 255 : 0"
+            partes += texto_xml(360, 38, frase, "#E8A27F", 27, "jbmono", alfa(visible))
+        return f'<Group x="0" y="0" width="360" height="38" name="motivo{i}">{partes}</Group>'
+
+    normal = segun([(c, renglon(i, f)) for i, (c, _, f) in enumerate(CEREBRO)], renglon("Fin", POR_DEFECTO[1]))
+    return linea_xml(45, 248, 360, 38, normal, 27, "jbmono") + "\n        " + ranura_xml()
 
 
 def claude():
@@ -397,7 +735,6 @@ def claude():
     fuentes = RAIZ / "caratula-claude/res/font"
     escena_claude(res, fuentes / "jbmono_bold.ttf")
     rutinas_claude(res, fuentes / "jbmono_bold.ttf")
-    estados_claude(res, fuentes / "jbmono.ttf")
     ruta = RAIZ / "caratula-claude/res/raw/watchface.xml"
     texto = ruta.read_text(encoding="utf-8")
     for desde, hasta, nuevo in (("<!-- Mascota en pixeles -->", "<!-- Prompt,", mascota_xml()),
@@ -453,153 +790,184 @@ def escena_chatgpt(res):
     guardar([voz(n, 60, logo) for n in range(60)], res / "voz.webp", 67)
 
 
-def orbita(n, total, logo, estado):
-    """Variantes de ChatGPT: orbitas, ondas, con avisos o triste."""
-    t = n / total
+def malla():
+    yy, xx = np.mgrid[0:108 * S, 0:300 * S].astype(float)
+    return xx / S - 150, yy / S - 54
+
+
+def capa_np(rgb, alfa):
+    """Capa de color; los brillos se desvanecen antes de la orilla para que no se vea un recuadro."""
+    x, y = malla()
+    orilla = np.clip((54 - np.abs(y)) / 11, 0, 1) * np.clip((150 - np.abs(x)) / 24, 0, 1)
+    solido = np.clip((alfa - 0.9) * 10, 0, 1)
+    a = np.zeros(alfa.shape + (4,), np.uint8)
+    a[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
+    a[..., 3] = np.clip(alfa * np.maximum(orilla ** 1.5, solido) * 255, 0, 255).astype(np.uint8)
+    return Image.fromarray(a, "RGBA")
+
+
+def mezclar(base, color, t):
+    return base + (np.array(color, float) - base) * np.clip(t, 0, 1)[..., None]
+
+
+# ------------------------------------------------ ChatGPT: su logo, un anillo y su bola de voz
+def aro(t, logo):
+    """El logo limpio con un anillo fino que respira y se recorre."""
+    x, y = malla()
+    r, ang = np.hypot(x, y), np.arctan2(y, x)
+    f = 2 * math.pi * t
+    pulso = 0.5 - 0.5 * math.cos(f)
+    img = capa_np(np.zeros(x.shape + (3,)) + (16, 163, 127), np.exp(-((r - 20) / (22 + 8 * pulso)) ** 2) * 0.34)
+    cola = (ang - f) % (2 * math.pi) / (2 * math.pi)
+    linea = np.clip(1.5 - np.abs(r - 46 - 2 * pulso), 0, 1)
+    img.alpha_composite(capa_np(np.zeros(x.shape + (3,)) + (150, 240, 214), linea * (0.14 + 0.86 * cola ** 3)))
+    lado = int((60 + 3 * pulso) * S)
+    marca = logo.resize((lado, lado), Image.LANCZOS).rotate(-60 * suave(t), resample=Image.BICUBIC)
+    img.alpha_composite(marca, (150 * S - lado // 2, 54 * S - lado // 2))
+    return img.resize((300, 108), Image.LANCZOS)
+
+
+def orbe(t):
+    """La bola de voz, en el verde de ChatGPT."""
+    x, y = malla()
+    r, ang = np.hypot(x, y), np.arctan2(y, x)
+    f = 2 * math.pi * t
+    pulso = 0.5 + 0.5 * math.sin(2 * f)
+    borde = 44 + 2 * pulso + 1.5 * np.sin(3 * ang + f) + np.sin(5 * ang - 2 * f)
+    dentro = np.clip((borde - r) * 1.8, 0, 1)
+    u = x / 26 + 0.7 * np.sin(y / 17 + f) + 0.35 * np.sin(y / 8 - 2 * f)
+    v = y / 26 + 0.7 * np.cos(x / 19 - f) + 0.35 * np.cos(x / 9 + f)
+    nube = 0.5 + 0.28 * np.sin(1.7 * u + f) * np.cos(1.3 * v - f) + 0.22 * np.sin(2.6 * (u + v) - 2 * f)
+    rgb = np.zeros(x.shape + (3,)) + (13, 138, 106)
+    rgb = mezclar(rgb, (52, 205, 160), (nube - 0.3) * 2.2)
+    rgb = mezclar(rgb, (228, 255, 244), (nube - 0.58) * 2.8)
+    rgb = mezclar(rgb, (196, 248, 228), (y + 6) / -34 * 0.65)
+    rgb = mezclar(rgb, (6, 84, 66), (r / 44 - 0.72) * 1.6)
+    resplandor = np.exp(-np.clip(r - borde, 0, None) / (7 + 4 * pulso)) * 0.48 * (1 - dentro)
+    img = capa_np(np.zeros(x.shape + (3,)) + (25, 201, 156), resplandor)
+    img.alpha_composite(capa_np(rgb, dentro))
+    return img.resize((300, 108), Image.LANCZOS)
+
+
+def chat_estado(t, logo, triste_):
+    """Con avisos (un brinquito y su globito) o triste sin pila."""
     img = Image.new("RGBA", (300 * S, 108 * S), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    cx, cy = 150, 54
-    triste_ = estado == "triste"
-    salto = 6 * abs(math.sin(2 * math.pi * t)) if estado == "avisos" else (-8 if triste_ else 0)
-    cy -= salto
+    cx = 150
+    cy = 62 if triste_ else 56 - 4 * abs(math.sin(2 * math.pi * t))
 
     def disco(x, y, r, color):
         d.ellipse(((x - r) * S, (y - r) * S, (x + r) * S, (y + r) * S), fill=color)
 
-    if estado == "orbitas":
-        for k, (rx, ry, vueltas) in enumerate(((66, 20, 1), (98, 34, -1), (130, 14, 2))):
-            d.ellipse(((cx - rx) * S, (cy - ry) * S, (cx + rx) * S, (cy + ry) * S), outline=(25, 201, 156, 60), width=S)
-            for j in range(3):
-                for cola in range(6):
-                    a = 2 * math.pi * (vueltas * (t - cola * 0.012) + j / 3 + k * 0.13)
-                    disco(cx + rx * math.cos(a), cy + ry * math.sin(a), 4.5 - cola * 0.55, (140, 240, 210, 255 - cola * 40))
-    if estado == "ondas":
-        for k, (amp, color) in enumerate(((22, (25, 201, 156, 255)), (15, (90, 170, 255, 200)), (28, (170, 240, 218, 120)))):
-            puntos = []
-            for x in range(8, 293, 3):
-                envolvente = math.exp(-((x - cx) / 105) ** 2)
-                y = cy + amp * envolvente * math.sin(x * 0.055 * (1 + k * 0.3) - 2 * math.pi * t * (k + 1) + k)
-                puntos.append((x * S, y * S))
-            d.line(puntos, fill=color, width=int(3.2 * S), joint="curve")
-    tono = (92, 104, 100, 255) if triste_ else (16, 163, 127, 255)
-    disco(cx, cy, 38, tono)
-    lado = 60 * S
-    giro = 0 if triste_ else -120 * t
-    marca = logo.resize((lado, lado), Image.LANCZOS).rotate(giro, resample=Image.BICUBIC)
+    disco(cx, cy, 38, (92, 104, 100, 255) if triste_ else (16, 163, 127, 255))
+    marca = logo.resize((60 * S, 60 * S), Image.LANCZOS)
     if triste_:
         marca.putalpha(marca.getchannel("A").point(lambda v: int(v * 0.55)))
-    img.alpha_composite(marca, (cx * S - lado // 2, int(cy * S) - lado // 2))
+    img.alpha_composite(marca, (cx * S - 30 * S, int(cy * S) - 30 * S))
     d = ImageDraw.Draw(img)
-    if estado == "avisos":
-        pulso = 1 + 0.18 * math.sin(4 * math.pi * t)
-        disco(cx + 30, cy - 28, 12 * pulso, (255, 82, 82, 255))
-        caja_(d, cx + 28.5, cy - 35, cx + 31.5, cy - 27, (255, 255, 255, 255))
-        caja_(d, cx + 28.5, cy - 24, cx + 31.5, cy - 21, (255, 255, 255, 255))
-        for lado_ in (-1, 1):
-            for k in range(3):
-                edad = (t * 2 + k / 3) % 1.0
-                r = 44 + 26 * edad
-                d.arc(((cx - r) * S, (cy - r) * S, (cx + r) * S, (cy + r) * S), -30 if lado_ > 0 else 150,
-                      30 if lado_ > 0 else 210, fill=(25, 201, 156, int(255 * (1 - edad))), width=3 * S)
     if triste_:
-        for lado_ in (-1, 1):
-            for i in range(5):
-                x = cx + lado_ * (54 + i * 14)
-                caja_(d, x - 4, 54 - 3, x + 4, 54 + 3, (110, 120, 116, 200 - i * 30), 3)
-        d.polygon([((cx - 33) * S, (cy + 14) * S), ((cx - 38) * S, (cy + 24) * S), ((cx - 28) * S, (cy + 24) * S)],
+        d.polygon([((cx - 33) * S, (cy + 8) * S), ((cx - 38) * S, (cy + 18) * S), ((cx - 28) * S, (cy + 18) * S)],
                   fill=(143, 182, 229, 255))
-        disco(cx - 33, cy + 25, 5, (143, 182, 229, 255))
+        disco(cx - 33, cy + 19, 5, (143, 182, 229, 255))
+    else:
+        disco(cx + 30, cy - 28, 10 + 1.5 * math.sin(4 * math.pi * t), (255, 82, 82, 255))
     return img.resize((300, 108), Image.LANCZOS)
 
 
 def escena_chatgpt(res):
     logo = Image.open(RAIZ / "logo_chatgpt.png").convert("RGBA")
     guardar([voz(n, 60, logo) for n in range(60)], res / "voz.webp", 67)
-    for nombre, total in (("orbitas", 60), ("ondas", 45), ("avisos", 30)):
-        guardar([orbita(n, total, logo, nombre) for n in range(total)], res / f"{nombre}.webp", 67)
-    orbita(0, 1, logo, "triste").save(res / "triste.png")
+    guardar([aro(n / 60, logo) for n in range(60)], res / "aro.webp", 83)
+    guardar([orbe(n / 60) for n in range(60)], res / "orbe.webp", 83)
+    guardar([chat_estado(n / 30, logo, False) for n in range(30)], res / "avisos.webp", 67)
+    chat_estado(0, logo, True).save(res / "triste.png")
 
 
 def logo_chatgpt():
     return ('\n        <Group x="75" y="24" width="300" height="108" name="logoVivo">\n'
             '            <Variant mode="AMBIENT" target="alpha" value="0" />\n            '
-            + escenas_xml(300, 108, ["voz", "orbitas", "ondas"], "avisos", "triste") + '\n        </Group>')
+            + escenas_xml(300, 108, ["voz", "aro", "orbe"], "avisos", "triste") + '\n        </Group>')
 
 
-def chispa(n, total, marca, estado):
-    """El destello de Gemini: respira, en trio, aurora, con avisos o triste."""
-    t = n / total
+# ------------------------------------------------ Gemini: SU estrella y SUS colores, nada mas viva
+GEMINI = ((66, 133, 244), (155, 114, 203), (217, 101, 112))
+
+
+def chispa(t, marca, estado):
     img = Image.new("RGBA", (300 * S, 108 * S), (0, 0, 0, 0))
-    cx, cy = 150, 54
-    onda = math.sin(2 * math.pi * t)
+    f = 2 * math.pi * t
+    pulso = 0.5 - 0.5 * math.cos(f)
+    original = marca.resize((88 * S, 88 * S), Image.LANCZOS)
+    estrella = original
 
-    def poner(x, y, lado, giro=0, fuerza=1.0, gris=False):
-        px = max(4, int(lado * S))
-        c = marca.resize((px, px), Image.LANCZOS).rotate(giro, resample=Image.BICUBIC, expand=True)
-        if gris:
-            a = c.getchannel("A")
-            c = c.convert("L").convert("RGBA")
-            c.putalpha(a)
+    def poner(c, x, y, fuerza=1.0):
         if fuerza < 1:
-            c.putalpha(c.getchannel("A").point(lambda v: int(v * fuerza)))
+            c = c.copy()
+            c.putalpha(c.getchannel("A").point(lambda v: int(v * max(0.0, fuerza))))
         img.alpha_composite(c, (int(x * S - c.width / 2), int(y * S - c.height / 2)))
 
-    d = ImageDraw.Draw(img)
-    if estado == "aurora":
-        capa = Image.new("RGBA", img.size, (0, 0, 0, 0))
-        a = ImageDraw.Draw(capa)
-        for k, color in enumerate(((66, 133, 244, 190), (155, 114, 203, 180), (217, 101, 112, 170))):
-            puntos = [(x * S, (cy + 22 * math.exp(-((x - cx) / 100) ** 2) * math.sin(x * 0.045 + 2 * math.pi * t + k * 2)) * S)
-                      for x in range(10, 291, 4)]
-            a.line(puntos, fill=color, width=9 * S, joint="curve")
-        img.alpha_composite(capa.filter(ImageFilter.GaussianBlur(4 * S)))
-        poner(cx, cy, 78 + 8 * onda)
-    elif estado == "trio":
-        for k, lado in enumerate((46, 34, 26)):
-            a = 2 * math.pi * (t + k / 3)
-            poner(cx + 78 * math.cos(a), cy + 22 * math.sin(a), lado, 360 * t, 0.95)
-        poner(cx, cy, 70 + 6 * onda, -90 * t)
-    elif estado == "respira":
-        halo = Image.new("RGBA", img.size, (120, 100, 220, 0))
-        ImageDraw.Draw(halo).ellipse(((cx - 34) * S, (cy - 34) * S, (cx + 34) * S, (cy + 34) * S),
-                                     fill=(120, 100, 220, int(90 + 60 * onda)))
-        img.alpha_composite(halo.filter(ImageFilter.GaussianBlur(11 * S)))
-        poner(cx, cy, 82 + 12 * onda, 90 * t)
-        for k, (x, y) in enumerate(((86, 30), (214, 74), (66, 72), (236, 34), (110, 86), (196, 20))):
-            brillo = max(0.0, math.sin(2 * math.pi * (t * 2 + k / 6)))
+    if estado == "giro":  # un cuarto de vuelta suave: gira la figura, el degradado se queda
+        forma = original.getchannel("A").rotate(-90 * suave((t - 0.3) / 0.4), resample=Image.BICUBIC)
+        # el color se extiende fuera de la figura para que al girar no salgan puntas negras
+        px = np.array(original, float)
+        peso = px[..., 3] > 200
+        yy, xx = np.mgrid[0:px.shape[0], 0:px.shape[1]].astype(float)
+        base = np.stack([xx[peso], yy[peso], np.ones(peso.sum())], axis=1)
+        plano = np.linalg.lstsq(base, px[..., :3][peso], rcond=None)[0]
+        rgb = np.stack([xx, yy, np.ones_like(xx)], axis=-1) @ plano
+        rgb = np.clip(rgb, px[..., :3][peso].min(0), px[..., :3][peso].max(0))
+        estrella = Image.fromarray(rgb.astype(np.uint8)).convert("RGBA")
+        estrella.putalpha(forma)
+    elif estado == "colores":  # el mismo azul, morado y rosa recorriendo la estrella
+        lado = original.width
+        yy, xx = np.mgrid[0:lado, 0:lado].astype(float) / lado - 0.5
+        pos = (xx * math.cos(f + math.pi / 4) + yy * math.sin(f + math.pi / 4)) * 1.5 + 0.5
+        rgb = np.stack([np.interp(pos, (0, 0.5, 1), [c[i] for c in GEMINI]) for i in range(3)], axis=-1)
+        estrella = Image.fromarray(rgb.astype(np.uint8)).convert("RGBA")
+        estrella.putalpha(original.getchannel("A"))
+    escala = {"triste": 0.76, "avisos": 1.0}.get(estado, 0.97 + 0.07 * pulso)
+    if escala != 1.0:
+        lado = int(original.width * escala)
+        estrella = estrella.resize((lado, lado), Image.LANCZOS)
+
+    if estado == "triste":
+        gris = estrella.convert("L").convert("RGBA")
+        gris.putalpha(estrella.getchannel("A").point(lambda v: int(v * 0.65)))
+        poner(gris, 150, 60)
+        d = ImageDraw.Draw(img)
+        d.polygon([(122 * S, 68 * S), (117 * S, 78 * S), (127 * S, 78 * S)], fill=(143, 182, 229, 255))
+        d.ellipse((117 * S, 74 * S, 127 * S, 84 * S), fill=(143, 182, 229, 255))
+        return img.resize((300, 108), Image.LANCZOS)
+
+    mesa = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    mesa.alpha_composite(estrella, (150 * S - estrella.width // 2, 54 * S - estrella.height // 2))
+    halo = mesa.filter(ImageFilter.GaussianBlur(8 * S))
+    halo.putalpha(halo.getchannel("A").point(lambda v: int(v * (0.35 + 0.5 * pulso))))
+    img.alpha_composite(halo)
+    poner(estrella, 150, 54)
+    if estado == "avisos":
+        r = 10 + 1.5 * math.sin(2 * f)
+        ImageDraw.Draw(img).ellipse(((184 - r) * S, (26 - r) * S, (184 + r) * S, (26 + r) * S), fill=(255, 82, 82, 255))
+    else:  # chispitas a los lados
+        for k, (x, y) in enumerate(((92, 34), (210, 78), (86, 78), (214, 28))):
+            brillo = max(0.0, math.sin(f + k * math.pi / 2))
             if brillo > 0.05:
-                poner(x, y, 8 + 14 * brillo, 0, brillo)
-    elif estado == "avisos":
-        salto = 8 * abs(math.sin(2 * math.pi * t))
-        poner(cx, cy - salto, 80, 12 * math.sin(4 * math.pi * t))
-        d = ImageDraw.Draw(img)
-        r = 12 * (1 + 0.18 * math.sin(4 * math.pi * t))
-        bx, by = cx + 36, cy - 30 - salto
-        d.ellipse(((bx - r) * S, (by - r) * S, (bx + r) * S, (by + r) * S), fill=(255, 82, 82, 255))
-        caja_(d, bx - 1.5, by - 7, bx + 1.5, by + 1, (255, 255, 255, 255))
-        caja_(d, bx - 1.5, by + 4, bx + 1.5, by + 7, (255, 255, 255, 255))
-        for k in range(3):
-            edad = (t + k / 3) % 1.0
-            sobre(d, 96 - 50 * edad, 80 - 46 * edad, 16 + 8 * edad, (240, 238, 255, int(230 * (1 - edad))))
-    else:  # triste
-        poner(cx, cy + 8, 64, 14, 0.6, gris=True)
-        d = ImageDraw.Draw(img)
-        d.polygon([(122 * S, 66 * S), (117 * S, 76 * S), (127 * S, 76 * S)], fill=(143, 182, 229, 255))
-        d.ellipse((117 * S, 72 * S, 127 * S, 82 * S), fill=(143, 182, 229, 255))
+                chico = estrella.resize((int((8 + 10 * brillo) * S),) * 2, Image.LANCZOS)
+                poner(chico, x, y, brillo)
     return img.resize((300, 108), Image.LANCZOS)
 
 
 def escena_gemini(res, marca):
     marca = marca.convert("RGBA")
-    for nombre, total in (("respira", 60), ("trio", 60), ("aurora", 45), ("avisos", 30)):
-        guardar([chispa(n, total, marca, nombre) for n in range(total)], res / f"{nombre}.webp", 67)
-    chispa(0, 1, marca, "triste").save(res / "triste.png")
+    for nombre, total in (("respira", 60), ("giro", 60), ("colores", 60), ("avisos", 30)):
+        guardar([chispa(n / total, marca, nombre) for n in range(total)], res / f"{nombre}.webp", 67)
+    chispa(0, marca, "triste").save(res / "triste.png")
 
 
 def logo_gemini():
     return ('\n        <Group x="75" y="24" width="300" height="108" name="logoVivo">\n'
             '            <Variant mode="AMBIENT" target="alpha" value="0" />\n            '
-            + escenas_xml(300, 108, ["respira", "trio", "aurora"], "avisos", "triste") + '\n        </Group>')
+            + escenas_xml(300, 108, ["respira", "giro", "colores"], "avisos", "triste") + '\n        </Group>')
 
 
 if __name__ == "__main__":

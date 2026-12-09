@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="mx.local.herramientas" android:versionCode="2" android:versionName="1.1">
+    package="mx.local.herramientas" android:versionCode="4" android:versionName="1.3">
 
     <uses-sdk android:minSdkVersion="33" android:targetSdkVersion="34" />
     <uses-feature android:name="android.hardware.type.watch" />
@@ -15,6 +15,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
+    <!-- Para que Si / No se abra solo. Se concede con: adb shell appops set mx.local.herramientas SYSTEM_ALERT_WINDOW allow -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application android:label="Herramientas" android:icon="@drawable/claude"
         android:theme="@style/Pantalla" android:usesCleartextTraffic="true">
@@ -42,15 +46,31 @@
             </intent-filter>
         </activity>
 
-        <activity android:name=".ChatActivity" android:label="Preguntar a Claude" android:icon="@drawable/chat"
-            android:taskAffinity="mx.local.chat" android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
+        <!-- Hablar (recordatorios y preguntas) se abre desde la app Claude: ya no es otra app -->
+        <activity android:name=".ChatActivity" android:label="Hablar" android:exported="false" />
+        <activity android:name=".PermisoActivity" android:label="Permiso" android:exported="false"
+            android:taskAffinity="mx.local.permiso" android:excludeFromRecents="true"
+            android:showWhenLocked="true" android:turnScreenOn="true" />
 
         <service android:name=".VigiaService" android:foregroundServiceType="dataSync" android:exported="false" />
         <receiver android:name=".FaseReceiver" android:exported="false" />
+        <receiver android:name=".Recordatorios" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- El renglon de la caratula Claude -->
+        <service android:name=".FraseService" android:label="Frase de Claude" android:icon="@drawable/claude"
+            android:exported="true"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST" />
+            </intent-filter>
+            <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES"
+                android:value="LONG_TEXT" />
+            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS"
+                android:value="1800" />
+        </service>
     </application>
 </manifest>

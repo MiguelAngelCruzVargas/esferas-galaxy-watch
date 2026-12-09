@@ -39,10 +39,10 @@ public class VigiaService extends Service {
         NotificationManager nm = getSystemService(NotificationManager.class);
         nm.createNotificationChannel(new NotificationChannel("vigia", "Esperando a Claude",
                 NotificationManager.IMPORTANCE_LOW));
-        NotificationChannel avisos = new NotificationChannel("avisos", "Claude te avisa",
-                NotificationManager.IMPORTANCE_HIGH);
-        avisos.enableVibration(false);  // la vibracion la pone la app, distinta para cada caso
-        nm.createNotificationChannel(avisos);
+        // La vibracion va en el canal: un aviso sin ella cuenta como silencioso y el reloj no lo muestra
+        canal(nm, "te-necesita", "Claude te necesita", 0, 150, 100, 150, 100, 150, 100, 500);
+        canal(nm, "termino", "Claude termino", 0, 400, 150, 400);
+        nm.deleteNotificationChannel("avisos");
         startForeground(1, nota("vigia", "Te aviso cuando termine").setOngoing(true).build(),
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
 
@@ -65,12 +65,17 @@ public class VigiaService extends Service {
                 wifi = null;
             }
         };
-        conexiones.requestNetwork(new NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), red);
+        conexiones.requestNetwork(Red.pedido(), red);
 
         hilo = new Thread(this::vigilar);
         hilo.start();
         return START_NOT_STICKY;
+    }
+
+    private static void canal(NotificationManager nm, String id, String nombre, long... patron) {
+        NotificationChannel c = new NotificationChannel(id, nombre, NotificationManager.IMPORTANCE_HIGH);
+        c.setVibrationPattern(patron);
+        nm.createNotificationChannel(c);
     }
 
     private Notification.Builder nota(String canal, String titulo) {
@@ -82,10 +87,41 @@ public class VigiaService extends Service {
                 .setContentIntent(abrir);
     }
 
-    private void avisar(String titulo, String proyecto, long... patron) {
-        getSystemService(NotificationManager.class).notify(2,
-                nota("avisos", titulo).setContentText(proyecto).setAutoCancel(true).build());
-        Lienzo.vibrar(this, patron);
+    private void avisar(String canal, String titulo, String proyecto) {
+        encender();
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.cancel(2);  // que el nuevo vuelva a sonar
+        nm.notify(2, nota(canal, titulo).setContentText(proyecto).setAutoCancel(true).build());
+    }
+
+    /** Claude Code pide permiso: enciende la pantalla y abre Si / No. */
+    private void preguntar(JSONObject p) {
+        Intent pantalla = new Intent(this, PermisoActivity.class)
+                .putExtra("id", p.optString("id"))
+                .putExtra("proyecto", p.optString("proyecto"))
+                .putExtra("detalle", p.optString("detalle"))
+                .putExtra("si", p.optBoolean("si"))
+                .putExtra("hasta", System.currentTimeMillis() + 55000)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent abrir = PendingIntent.getActivity(this, 3, pantalla,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        getSystemService(NotificationManager.class).notify(3, new Notification.Builder(this, "te-necesita")
+                .setSmallIcon(R.drawable.claude)
+                .setContentTitle("Claude pide permiso")
+                .setContentText(p.optString("proyecto"))
+                .setContentIntent(abrir)
+                .setTimeoutAfter(55000)
+                .setAutoCancel(true)
+                .build());
+        encender();
+        startActivity(pantalla);  // abre sola gracias a "mostrar encima de otras apps"
+    }
+
+    @SuppressWarnings("deprecation")
+    private void encender() {
+        getSystemService(PowerManager.class).newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "claude:permiso")
+                .acquire(8000);
     }
 
     private void vigilar() {
@@ -109,12 +145,15 @@ public class VigiaService extends Service {
                 desde = r.getDouble("desde");
                 String evento = r.optString("evento");
                 Log.i("vigia", "respuesta: " + (evento.isEmpty() ? "nada nuevo" : evento));
-                if (evento.equals("esperando")) {
-                    avisar("Claude te necesita", r.optString("proyecto"), 0, 150, 100, 150, 100, 150, 100, 500);
+                if (evento.equals("permiso")) {
+                    preguntar(r.getJSONObject("permiso"));
+                    quietos = 0;
+                } else if (evento.equals("esperando")) {
+                    avisar("te-necesita", "Claude te necesita", r.optString("proyecto"));
                     quietos = 0;
                 } else if (evento.equals("listo")) {
-                    avisar("Claude termino", r.optString("proyecto"), 0, 400, 150, 400);
-                    break;  // ya cumplio: se apaga para no gastar
+                    avisar("termino", "Claude termino", r.optString("proyecto"));
+                    if (!r.optBoolean("activo")) break;  // ya no queda nada: se apaga para no gastar
                 } else if (r.optBoolean("activo")) {
                     quietos = 0;
                 } else if (++quietos >= 3) {

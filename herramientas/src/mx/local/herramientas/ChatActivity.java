@@ -169,6 +169,12 @@ public class ChatActivity extends Activity {
         if (codigo == 2 && resultados.length > 0 && resultados[0] == 0) hablar();
     }
 
+    private void pedirAvisos() {
+        if (checkSelfPermission("android.permission.POST_NOTIFICATIONS") != 0) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 3);
+        }
+    }
+
     private void soltarMicrofono() {
         tiempo.removeCallbacks(oido);
         if (grabadora == null) return;
@@ -267,8 +273,15 @@ public class ChatActivity extends Activity {
                         JSONObject o = pedido.hacer(red);
                         r = o.getString("respuesta");
                         dicho = o.optString("texto", t);
+                        JSONObject nuevo = o.optJSONObject("recordatorio");
+                        if (nuevo != null) {
+                            Recordatorios.guardar(getApplicationContext(), nuevo.getString("que"),
+                                    nuevo.getLong("cuando"));
+                            runOnUiThread(() -> pedirAvisos());
+                        }
+                        if (o.optBoolean("borrar")) Recordatorios.borrarTodos(getApplicationContext());
                     } catch (Exception e) {
-                        r = "No veo tu PC. Revisa que esté encendida y en el mismo Wi-Fi.";
+                        r = "No me pude conectar. Revisa el internet del reloj.";
                     }
                     String fin = r, oido_ = dicho;
                     runOnUiThread(() -> {
@@ -280,11 +293,10 @@ public class ChatActivity extends Activity {
 
             @Override
             public void onUnavailable() {
-                runOnUiThread(() -> terminar("Sin Wi-Fi en el reloj."));
+                runOnUiThread(() -> terminar("El reloj no tiene internet."));
             }
         };
-        conexiones.requestNetwork(new NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), aviso, 12000);
+        conexiones.requestNetwork(Red.pedido(), aviso, 12000);
     }
 
     private void terminar(String r) {

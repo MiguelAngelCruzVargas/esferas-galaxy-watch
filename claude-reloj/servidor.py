@@ -1,24 +1,74 @@
-"""Servidor para el reloj. Solo atiende desde la red local y con la clave correcta:
+"""Servidor para el reloj. Corre en la PC (red local) o en un VPS detras de HTTPS; siempre pide la clave:
 
 GET /estado           en que va Claude Code
+GET /cara             la frase para la caratula (ver frase.py)
 GET /esperar?desde=T  no contesta hasta que algo termina o te necesita (asi el reloj no pregunta a cada rato)
 POST /preguntar       una pregunta de platica escrita (ver chat.py: sin herramientas)
 POST /voz             lo mismo, dictada: se transcribe aqui (ver voz.py)
+POST /sesiones        (solo en el VPS) la PC copia ahi en que va Claude Code
+POST /permiso         (solo en el VPS) la PC pregunta si/no; espera si hay un reloj en "Avisame"
+POST /responder       (solo en el VPS) el reloj contesta (firmado; ver permiso.py)
+
+Si existe vps.txt (la direccion del VPS), el de la PC solo le va reenviando las sesiones.
 """
 import hmac
 import ipaddress
 import json
+import os
+import threading
 import time
+import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from avisos import avisar, cambios
 from chat import preguntar
-from estado import PUERTO, aviso, hay_trabajo, resumen
+from frase import frase
+from estado import PUERTO, aviso, exportar, hay_trabajo, importar, resumen
+from recordatorios import entender
 from voz import transcribir
 
 CLAVE = (Path(__file__).parent / "clave.txt").read_text(encoding="utf-8").strip()
 ESPERA = 240  # segundos como mucho antes de contestar "nada nuevo"
+EN_VPS = bool(os.environ.get("RELOJ_VPS"))
+DESTINO = Path(__file__).parent / "vps.txt"
+VIGIA = {"t": 0.0, "turno": 0}  # ultima vez que el reloj esperaba avisos y cual es su conexion mas nueva
+PERMISO = {}            # a lo mucho una pregunta a la vez, solo en memoria
+candado_permiso = threading.Lock()
+
+
+def preguntar_permiso(datos):
+    """La PC espera aqui la respuesta del reloj (si hay reloj escuchando)."""
+    contestado = threading.Event()
+    with candado_permiso:
+        if PERMISO or time.time() - VIGIA["t"] > 20:
+            return {"hay_reloj": False}
+        PERMISO.update(id=str(datos["id"])[:40], proyecto=str(datos["proyecto"])[:40],
+                       detalle=str(datos["detalle"])[:400], si=bool(datos["si"]), entregado=False,
+                       evento=contestado, respuesta={})
+    contestado.wait(60)
+    with candado_permiso:
+        respuesta = PERMISO.get("respuesta", {})
+        PERMISO.clear()
+    return {"hay_reloj": True, **respuesta}
+
+
+def responder_permiso(datos):
+    with candado_permiso:
+        if not PERMISO or PERMISO["id"] != datos["id"] or datos["decision"] not in ("si", "no"):
+            return {"ok": False}
+        PERMISO["respuesta"] = {"decision": datos["decision"], "firma": str(datos["firma"])[:128]}
+        PERMISO["evento"].set()
+    return {"ok": True}
+
+
+def permiso_nuevo():
+    with candado_permiso:
+        if not PERMISO or PERMISO["entregado"]:
+            return None
+        PERMISO["entregado"] = True
+        return {k: PERMISO[k] for k in ("id", "proyecto", "detalle", "si")}
 
 
 def contexto():
@@ -39,12 +89,15 @@ class Manejador(BaseHTTPRequestHandler):
                 and hmac.compare_digest(clave.encode(), CLAVE.encode()))
 
     def do_GET(self):
-        if not self.autorizado("/estado", "/esperar"):
+        if not self.autorizado("/estado", "/esperar", "/cara"):
             self.send_error(404)
             return
         partes = urlsplit(self.path)
         if partes.path == "/estado":
             self.responder(resumen())
+            return
+        if partes.path == "/cara":
+            self.responder({"frase": frase()})
             return
         try:
             desde = float(parse_qs(partes.query).get("desde", ["0"])[0])
@@ -52,11 +105,22 @@ class Manejador(BaseHTTPRequestHandler):
             desde = 0.0
         desde = desde or time.time()
         limite = time.time() + ESPERA
+        with candado_permiso:
+            VIGIA["turno"] += 1
+            turno = VIGIA["turno"]
         while time.time() < limite:
+            # Si el reloj perdio la red, su conexion vieja sigue abierta aqui: no debe tragarse el permiso
+            vigente = turno == VIGIA["turno"]
+            if vigente:
+                VIGIA["t"] = time.time()
+            pedido = permiso_nuevo() if vigente else None
+            if pedido:
+                self.responder({"evento": "permiso", "desde": desde, "activo": True, "permiso": pedido})
+                return
             nuevo = aviso(desde)
             if nuevo:
                 self.responder({"evento": nuevo["estado"], "proyecto": nuevo.get("proyecto", ""),
-                                "desde": nuevo["inicio"], "activo": True})
+                                "desde": nuevo["inicio"], "activo": hay_trabajo()})
                 return
             time.sleep(1)
         self.responder({"evento": "", "desde": desde, "activo": hay_trabajo()})
@@ -64,16 +128,36 @@ class Manejador(BaseHTTPRequestHandler):
     def do_POST(self):
         largo = self.headers.get("Content-Length", "")
         ruta = urlsplit(self.path).path
-        maximo = 1_500_000 if ruta == "/voz" else 4000
-        if not (self.autorizado("/preguntar", "/voz") and largo.isdigit() and 0 < int(largo) <= maximo):
+        maximo = {"/voz": 1_500_000, "/sesiones": 40_000}.get(ruta, 4000)
+        rutas = ("/preguntar", "/voz")
+        if EN_VPS:
+            rutas += ("/sesiones", "/permiso", "/responder")
+        if not (self.autorizado(*rutas) and largo.isdigit() and 0 < int(largo) <= maximo):
             self.send_error(404)
             return
         cuerpo = self.rfile.read(int(largo))
+        if ruta == "/sesiones":
+            try:
+                antes = exportar()
+                importar(json.loads(cuerpo)["sesiones"])
+                avisar(cambios(antes, exportar()))
+            except (ValueError, KeyError, TypeError, AttributeError):
+                self.send_error(400)
+                return
+            self.responder({"ok": True})
+            return
+        if ruta in ("/permiso", "/responder"):
+            try:
+                datos = json.loads(cuerpo)
+                self.responder((preguntar_permiso if ruta == "/permiso" else responder_permiso)(datos))
+            except (ValueError, KeyError, TypeError):
+                self.send_error(400)
+            return
         if ruta == "/voz":
             try:
                 texto = transcribir(cuerpo)
             except Exception as error:
-                self.responder({"texto": "", "respuesta": f"No pude entender el audio en la PC: {error}"[:200]})
+                self.responder({"texto": "", "respuesta": f"No pude entender el audio en el servidor: {error}"[:200]})
                 return
             if not texto:
                 self.responder({"texto": "", "respuesta": "No te escuche bien, intenta otra vez."})
@@ -84,6 +168,10 @@ class Manejador(BaseHTTPRequestHandler):
             except (ValueError, KeyError, TypeError):
                 self.send_error(400)
                 return
+        orden = entender(texto)  # "recuerdame ...": se contesta aqui y lo guarda el reloj
+        if orden:
+            self.responder({"texto": texto, **orden})
+            return
         self.responder({"texto": texto, "respuesta": preguntar(texto, contexto())})
 
     def responder(self, datos):
@@ -102,9 +190,31 @@ class Manejador(BaseHTTPRequestHandler):
 
 
 class Servidor(ThreadingHTTPServer):
-    allow_reuse_address = False  # en Windows evita dos copias en el mismo puerto
+    # en Windows evita dos copias en el mismo puerto; en Linux permite reiniciar sin esperar
+    allow_reuse_address = os.name != "nt"
     daemon_threads = True
 
 
+def reenviar(url):
+    """Copia las sesiones al VPS cuando cambian (y de vez en cuando por si el VPS se reinicio)."""
+    enviado, cuando = None, 0.0
+    while True:
+        todo = exportar()
+        if todo != enviado or time.time() - cuando > 300:
+            pedido = urllib.request.Request(url + "/sesiones", json.dumps({"sesiones": todo}).encode(),
+                                            {"X-Clave": CLAVE, "Content-Type": "application/json"})
+            try:
+                urllib.request.urlopen(pedido, timeout=10).read()
+                enviado, cuando = todo, time.time()
+            except OSError:
+                time.sleep(30)  # sin internet: se intenta despues
+        time.sleep(3)
+
+
 if __name__ == "__main__":
-    Servidor(("0.0.0.0", PUERTO), Manejador).serve_forever()
+    servidor = Servidor((os.environ.get("RELOJ_HOST", "0.0.0.0"), PUERTO), Manejador)
+    if not EN_VPS and DESTINO.exists():  # despues de abrir el puerto: solo una copia reenvia
+        url = DESTINO.read_text(encoding="utf-8").strip()
+        if url.startswith("https://"):
+            threading.Thread(target=reenviar, args=(url,), daemon=True).start()
+    servidor.serve_forever()

@@ -17,7 +17,7 @@ import android.view.View;
 
 import org.json.JSONObject;
 
-/** En que va Claude Code. Usa el Wi-Fi solo mientras la pantalla esta encendida. */
+/** En que va Claude Code. Usa la conexion solo mientras la pantalla esta encendida. */
 public class ClaudeActivity extends Activity {
     private final Handler reloj = new Handler(Looper.getMainLooper());
     private View vista;
@@ -78,8 +78,7 @@ public class ClaudeActivity extends Activity {
                 wifi = null;
             }
         };
-        getSystemService(ConnectivityManager.class).requestNetwork(new NetworkRequest.Builder()
-                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI).build(), red);
+        getSystemService(ConnectivityManager.class).requestNetwork(Red.pedido(), red);
         reloj.post(cada);
     }
 
@@ -167,7 +166,7 @@ public class ClaudeActivity extends Activity {
 
         String titulo = esperando ? "Te necesita" : trabajando ? "Trabajando"
                 : estado.equals("listo") ? "Listo" : estado.isEmpty() ? "Conectando"
-                : estado.equals("sin wifi") ? "Sin Wi-Fi" : "No veo tu PC";
+                : estado.equals("sin wifi") ? "Sin internet" : "Sin conexión";
         Lienzo.texto(c, titulo, 152, 46, Lienzo.CREMA);
         if (conPc) {
             long s = (SystemClock.elapsedRealtime() - desde) / 1000;
@@ -176,7 +175,7 @@ public class ClaudeActivity extends Activity {
             renglones(c, tarea, 222, 24, Lienzo.CREMA, 28);
             renglones(c, paso, 284, 23, color, 28);
         } else {
-            Lienzo.texto(c, estado.equals("sin wifi") ? "activa el Wi-Fi" : "mismo Wi-Fi y PC encendida",
+            Lienzo.texto(c, estado.equals("sin wifi") ? "revisa el internet" : "intenta otra vez",
                     222, 24, Lienzo.GRIS);
         }
 

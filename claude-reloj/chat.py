@@ -23,11 +23,11 @@ _usos = []
 _historia = []  # (hora, pregunta, respuesta) de los ultimos minutos
 
 
-def orden():
+def orden(sistema=SISTEMA):
     claude = shutil.which("claude") or str(Path.home() / ".local" / "bin" / "claude.exe")
     return [claude, "-p", "--model", MODELO, "--tools", "", "--strict-mcp-config",
             "--disable-slash-commands", "--setting-sources", "", "--safe-mode",
-            "--no-session-persistence", "--system-prompt", SISTEMA]
+            "--no-session-persistence", "--system-prompt", sistema]
 
 
 def entorno():
@@ -35,6 +35,9 @@ def entorno():
     limpio = {k: v for k, v in os.environ.items() if not k.upper().startswith(("CLAUDE", "ANTHROPIC"))}
     if CUENTA.exists():
         limpio["CLAUDE_CONFIG_DIR"] = str(CUENTA)
+    llave = AQUI / "token.txt"  # en el VPS: la que genera "claude setup-token"
+    if llave.exists():
+        limpio["CLAUDE_CODE_OAUTH_TOKEN"] = llave.read_text(encoding="utf-8").strip()
     return limpio
 
 

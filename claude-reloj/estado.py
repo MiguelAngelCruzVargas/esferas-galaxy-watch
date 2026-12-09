@@ -1,11 +1,12 @@
 """Estado de las sesiones de Claude Code: un archivo pequeno por sesion."""
 import json
+import os
 import re
 import time
 from pathlib import Path
 
 CARPETA = Path(__file__).parent / "sesiones"
-PUERTO = 8765
+PUERTO = int(os.environ.get("RELOJ_PUERTO", "8765"))
 
 
 def guardar(sesion, estado, proyecto, tarea=None, paso=None):
@@ -28,6 +29,35 @@ def guardar(sesion, estado, proyecto, tarea=None, paso=None):
     paso = antes.get("paso", "") if paso is None else paso
     archivo.write_text(json.dumps({"estado": estado, "proyecto": proyecto, "t": ahora, "inicio": inicio,
                                    "tarea": tarea, "paso": paso}), encoding="utf-8")
+
+
+def exportar():
+    """Todas las sesiones, para copiarlas al servidor de internet."""
+    todo = {}
+    for archivo in CARPETA.glob("*") if CARPETA.exists() else []:
+        try:
+            todo[archivo.name] = json.loads(archivo.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+    return todo
+
+
+def importar(todo):
+    """Deja la carpeta igual a lo que mando la PC (solo los campos conocidos)."""
+    CARPETA.mkdir(exist_ok=True)
+    nombres = set()
+    for nombre, d in list(todo.items())[:20]:
+        nombre = re.sub(r"[^A-Za-z0-9_-]", "", str(nombre))[:80]
+        if not nombre:
+            continue
+        limpio = {"estado": str(d["estado"])[:20], "proyecto": str(d["proyecto"])[:80], "t": float(d["t"]),
+                  "inicio": float(d["inicio"]), "tarea": str(d.get("tarea", ""))[:200],
+                  "paso": str(d.get("paso", ""))[:200]}
+        (CARPETA / nombre).write_text(json.dumps(limpio), encoding="utf-8")
+        nombres.add(nombre)
+    for archivo in CARPETA.glob("*"):
+        if archivo.name not in nombres:
+            archivo.unlink(missing_ok=True)
 
 
 def leer():

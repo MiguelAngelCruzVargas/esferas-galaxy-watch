@@ -1,0 +1,12 @@
+# Reloj Claude. Sin registro de visitas a proposito: los registros guardarian la clave.
+DOMINIO {
+	request_body {
+		max_size 2MB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		-Server
+	}
+	reverse_proxy 127.0.0.1:8795
+}

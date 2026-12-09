@@ -1,0 +1,28 @@
+[Unit]
+Description=Reloj Claude (frase, voz y avisos del smartwatch)
+After=network.target
+
+[Service]
+User=reloj
+WorkingDirectory=/opt/reloj-claude
+Environment=RELOJ_VPS=1 RELOJ_HOST=127.0.0.1 RELOJ_PUERTO=8795
+Environment=HF_HOME=/opt/reloj-claude/modelos TZ=America/Mexico_City
+ExecStart=/opt/reloj-claude/venv/bin/python /opt/reloj-claude/servidor.py
+Restart=on-failure
+RestartSec=10
+
+# el servidor es compartido: topes para no quitarle nada a los demas
+MemoryMax=1500M
+MemorySwapMax=0
+CPUQuota=150%
+Nice=10
+TasksMax=200
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/reloj-claude/sesiones /opt/reloj-claude/chat-vacio /opt/reloj-claude/home
+
+[Install]
+WantedBy=multi-user.target

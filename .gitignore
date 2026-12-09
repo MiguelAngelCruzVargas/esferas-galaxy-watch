@@ -2,6 +2,10 @@
 claude-reloj/clave.txt
 herramientas/src/mx/local/herramientas/Config.java
 herramientas/herramientas.apk
+herramientas/libs/
+claude-reloj/token.txt
+claude-reloj/firma.txt
+claude-reloj/vps.txt
 *.keystore
 
 # Generados al compilar o al usar
@@ -14,3 +18,5 @@ claude-reloj/chat-vacio/
 claude-reloj/apagado
 video/
 vistas/
+claude-reloj/PONER-LLAVE.bat
+claude-reloj/avisos.txt
